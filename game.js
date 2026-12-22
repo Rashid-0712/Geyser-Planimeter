@@ -1760,6 +1760,17 @@ function renderBasinEnvironment() {
   ctx.strokeStyle = "#30363d";
   ctx.strokeRect(barX, barY, barW, barH);
 
+  // Geyser pressure status indicator
+  const hasErupting = activeVents.some((v) => v.state === "ERUPTING");
+  const hasWarning = activeVents.some((v) => v.state === "WARNING");
+  const pressureLabel = hasErupting ? "ERUPTING!" : hasWarning ? "WARNING" : "CALM";
+  const pressureColor = hasErupting ? "#79c0ff" : hasWarning ? "#f85149" : "#3fb950";
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = pressureColor;
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.fillText(`GEYSER PRESSURE: ${pressureLabel}`, 420, 52);
+
   ctx.textAlign = "right";
   ctx.fillStyle = timeLeft <= 15 ? "#f85149" : "#e6edf3";
   ctx.font = "16px system-ui, sans-serif";

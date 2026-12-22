@@ -68,6 +68,22 @@ const geysers = [
 
 // Geothermal basin playfield configuration
 const BASIN = { x: 60, y: 100, w: 680, h: 440, gridSize: 40 };
+const GRID_COLS = Math.floor(BASIN.w / BASIN.gridSize); // 17
+const GRID_ROWS = Math.floor(BASIN.h / BASIN.gridSize); // 11
+
+let gridCells = [];
+let hoveredCell = null;
+
+// Player state for grid-based movement
+const player = {
+  col: 0,
+  row: 0,
+  x: BASIN.x + BASIN.gridSize / 2,
+  y: BASIN.y + BASIN.gridSize / 2,
+  targetX: BASIN.x + BASIN.gridSize / 2,
+  targetY: BASIN.y + BASIN.gridSize / 2,
+  moveSpeed: 280,
+};
 
 const LEVEL_NAMES = {
   1: "Steam Vent",
@@ -103,8 +119,85 @@ function setState(nextState) {
   canvas.style.cursor = "default";
 }
 
+function cellToWorld(col, row) {
+  return {
+    x: BASIN.x + col * BASIN.gridSize + BASIN.gridSize / 2,
+    y: BASIN.y + row * BASIN.gridSize + BASIN.gridSize / 2,
+  };
+}
+
+function worldToCell(wx, wy) {
+  if (wx < BASIN.x || wx >= BASIN.x + BASIN.w || wy < BASIN.y || wy >= BASIN.y + BASIN.h) {
+    return null;
+  }
+  const col = Math.floor((wx - BASIN.x) / BASIN.gridSize);
+  const row = Math.floor((wy - BASIN.y) / BASIN.gridSize);
+  return { col, row };
+}
+
+function initGrid() {
+  const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
+  gridCells = [];
+
+  for (let row = 0; row < GRID_ROWS; row++) {
+    const rowArr = [];
+    for (let col = 0; col < GRID_COLS; col++) {
+      const x = BASIN.x + col * BASIN.gridSize;
+      const y = BASIN.y + row * BASIN.gridSize;
+      const cx = x + BASIN.gridSize / 2;
+      const cy = y + BASIN.gridSize / 2;
+
+      const isVent = vents.some((v) => Math.hypot(cx - v.x, cy - v.y) < v.radius + 10);
+      rowArr.push({
+        col,
+        row,
+        x,
+        y,
+        size: BASIN.gridSize,
+        claimed: false,
+        isVent,
+      });
+    }
+    gridCells.push(rowArr);
+  }
+
+  // Place player at starting cell (0, 0) and claim it
+  player.col = 0;
+  player.row = 0;
+  const startPos = cellToWorld(0, 0);
+  player.x = startPos.x;
+  player.y = startPos.y;
+  player.targetX = startPos.x;
+  player.targetY = startPos.y;
+  gridCells[0][0].claimed = true;
+}
+
+function movePlayer(dCol, dRow) {
+  const nextCol = player.col + dCol;
+  const nextRow = player.row + dRow;
+
+  if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) {
+    return false;
+  }
+
+  const targetCell = gridCells[nextRow][nextCol];
+  if (targetCell.isVent) {
+    return false;
+  }
+
+  player.col = nextCol;
+  player.row = nextRow;
+  const worldPos = cellToWorld(nextCol, nextRow);
+  player.targetX = worldPos.x;
+  player.targetY = worldPos.y;
+  targetCell.claimed = true;
+  return true;
+}
+
 function startGame() {
   elapsedTime = 0;
+  ventSteam.length = 0;
+  initGrid();
   setState(GameState.PLAYING);
 }
 
@@ -135,6 +228,12 @@ canvas.addEventListener("mousemove", (event) => {
   const buttons = getActiveButtons();
   mouse.hoveredButton = buttons.find((btn) => isPointInRect(pos.x, pos.y, btn)) || null;
   canvas.style.cursor = mouse.hoveredButton ? "pointer" : "default";
+
+  if (currentState === GameState.PLAYING) {
+    hoveredCell = worldToCell(pos.x, pos.y);
+  } else {
+    hoveredCell = null;
+  }
 });
 
 canvas.addEventListener("click", (event) => {
@@ -174,6 +273,18 @@ window.addEventListener("keydown", (event) => {
       setState(GameState.PAUSED);
     } else if (key === "g") {
       setState(GameState.GAME_OVER);
+    } else if (key === "arrowup" || key === "w") {
+      event.preventDefault();
+      movePlayer(0, -1);
+    } else if (key === "arrowdown" || key === "s") {
+      event.preventDefault();
+      movePlayer(0, 1);
+    } else if (key === "arrowleft" || key === "a") {
+      event.preventDefault();
+      movePlayer(-1, 0);
+    } else if (key === "arrowright" || key === "d") {
+      event.preventDefault();
+      movePlayer(1, 0);
     }
   } else if (currentState === GameState.PAUSED) {
     if (key === "p" || key === "escape") {
@@ -204,6 +315,19 @@ function update(dt) {
 
   if (currentState === GameState.PLAYING) {
     elapsedTime += dt;
+
+    // Smoothly interpolate player position toward target grid cell
+    const dx = player.targetX - player.x;
+    const dy = player.targetY - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.5) {
+      const step = Math.min(dist, player.moveSpeed * dt);
+      player.x += (dx / dist) * step;
+      player.y += (dy / dist) * step;
+    } else {
+      player.x = player.targetX;
+      player.y = player.targetY;
+    }
 
     // Emit steam puffs from active level vents
     const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
@@ -316,7 +440,20 @@ function drawGeothermalBackground() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+    // Player marker
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#58a6ff";
+  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
   }
 }
 
@@ -346,6 +483,19 @@ function drawButton(btn, isSelected = false) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+  // Player marker
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#58a6ff";
+  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
+
   ctx.restore();
 }
 
@@ -365,6 +515,19 @@ function renderMenu() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Measure the thermal basins. Master the eruptions.", GAME_WIDTH / 2, 185);
+  // Player marker
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#58a6ff";
+  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
+
   ctx.restore();
 
   for (const btn of menuButtons) {
@@ -400,6 +563,19 @@ function renderInstructions() {
   lines.forEach((line, idx) => {
     ctx.fillText(line, GAME_WIDTH / 2, 220 + idx * 52);
   });
+  // Player marker
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#58a6ff";
+  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
+
   ctx.restore();
 
   drawButton(backButton);
@@ -417,6 +593,19 @@ function renderLevelSelect() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Choose a geothermal zone to begin", GAME_WIDTH / 2, 165);
+  // Player marker
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#58a6ff";
+  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
+
   ctx.restore();
 
   for (const btn of levelButtons) {
@@ -458,7 +647,27 @@ function renderBasinEnvironment() {
   ctx.stroke();
   ctx.clip();
 
-  // Planimeter measurement grid
+  // Planimeter measurement grid & individual cells
+  for (let row = 0; row < GRID_ROWS; row++) {
+    for (let col = 0; col < GRID_COLS; col++) {
+      const cell = gridCells[row]?.[col];
+      if (!cell) continue;
+
+      if (cell.claimed) {
+        ctx.fillStyle = "rgba(63, 185, 80, 0.16)";
+        ctx.fillRect(cell.x, cell.y, cell.size, cell.size);
+      }
+
+      if (hoveredCell && hoveredCell.col === col && hoveredCell.row === row) {
+        ctx.fillStyle = cell.isVent ? "rgba(248, 81, 73, 0.25)" : "rgba(88, 166, 255, 0.22)";
+        ctx.fillRect(cell.x, cell.y, cell.size, cell.size);
+        ctx.strokeStyle = cell.isVent ? "#f85149" : "#58a6ff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cell.x + 1, cell.y + 1, cell.size - 2, cell.size - 2);
+      }
+    }
+  }
+
   ctx.strokeStyle = "rgba(130, 185, 255, 0.11)";
   ctx.lineWidth = 1;
   for (let gx = BASIN.x + BASIN.gridSize; gx < BASIN.x + BASIN.w; gx += BASIN.gridSize) {
@@ -472,6 +681,40 @@ function renderBasinEnvironment() {
     ctx.moveTo(BASIN.x, gy);
     ctx.lineTo(BASIN.x + BASIN.w, gy);
     ctx.stroke();
+  }
+
+  // Territory boundaries around claimed cells
+  ctx.strokeStyle = "#3fb950";
+  ctx.lineWidth = 2.5;
+  for (let row = 0; row < GRID_ROWS; row++) {
+    for (let col = 0; col < GRID_COLS; col++) {
+      const cell = gridCells[row]?.[col];
+      if (!cell || !cell.claimed) continue;
+
+      const topUnclaimed = row === 0 || !gridCells[row - 1][col].claimed;
+      const bottomUnclaimed = row === GRID_ROWS - 1 || !gridCells[row + 1][col].claimed;
+      const leftUnclaimed = col === 0 || !gridCells[row][col - 1].claimed;
+      const rightUnclaimed = col === GRID_COLS - 1 || !gridCells[row][col + 1].claimed;
+
+      ctx.beginPath();
+      if (topUnclaimed) {
+        ctx.moveTo(cell.x, cell.y);
+        ctx.lineTo(cell.x + cell.size, cell.y);
+      }
+      if (bottomUnclaimed) {
+        ctx.moveTo(cell.x, cell.y + cell.size);
+        ctx.lineTo(cell.x + cell.size, cell.y + cell.size);
+      }
+      if (leftUnclaimed) {
+        ctx.moveTo(cell.x, cell.y);
+        ctx.lineTo(cell.x, cell.y + cell.size);
+      }
+      if (rightUnclaimed) {
+        ctx.moveTo(cell.x + cell.size, cell.y);
+        ctx.lineTo(cell.x + cell.size, cell.y + cell.size);
+      }
+      ctx.stroke();
+    }
   }
 
   // Geyser vents
@@ -514,6 +757,19 @@ function renderBasinEnvironment() {
     ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Player marker
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
+  ctx.fillStyle = "#58a6ff";
+  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 

@@ -73,6 +73,7 @@ const GRID_ROWS = Math.floor(BASIN.h / BASIN.gridSize); // 11
 
 let gridCells = [];
 let hoveredCell = null;
+let tracePath = [];
 
 // Player state for grid-based movement (Planimeter Rig)
 const player = {
@@ -161,11 +162,14 @@ function initGrid() {
         y,
         size: BASIN.gridSize,
         claimed: false,
+        inTrace: false,
         isVent,
       });
     }
     gridCells.push(rowArr);
   }
+
+  tracePath = [];
 
   // Place player at starting cell (0, 0) and claim it
   player.col = 0;
@@ -188,6 +192,58 @@ function triggerBump(dCol, dRow) {
   player.bumpDy = dRow * 6;
 }
 
+function completeBoundaryLoop() {
+  // Convert traced path cells into claimed territory
+  for (const step of tracePath) {
+    const cell = gridCells[step.row][step.col];
+    cell.claimed = true;
+    cell.inTrace = false;
+  }
+  tracePath = [];
+
+  // Flood-fill from unclaimed border cells to find exterior cells
+  const visited = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
+  const queue = [];
+
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if ((r === 0 || r === GRID_ROWS - 1 || c === 0 || c === GRID_COLS - 1) && !gridCells[r][c].claimed) {
+        visited[r][c] = true;
+        queue.push({ col: c, row: r });
+      }
+    }
+  }
+
+  const dirs = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ];
+
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    for (const [dc, dr] of dirs) {
+      const nc = curr.col + dc;
+      const nr = curr.row + dr;
+      if (nc >= 0 && nc < GRID_COLS && nr >= 0 && nr < GRID_ROWS && !visited[nr][nc] && !gridCells[nr][nc].claimed) {
+        visited[nr][nc] = true;
+        queue.push({ col: nc, row: nr });
+      }
+    }
+  }
+
+  // Any unvisited, non-vent cell is enclosed inside the loop -> claim it
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      const cell = gridCells[r][c];
+      if (!visited[r][c] && !cell.claimed && !cell.isVent) {
+        cell.claimed = true;
+      }
+    }
+  }
+}
+
 function movePlayer(dCol, dRow) {
   player.angle = Math.atan2(dRow, dCol);
   const nextCol = player.col + dCol;
@@ -199,9 +255,16 @@ function movePlayer(dCol, dRow) {
     return false;
   }
 
-  // Collision detection: geyser vents
   const targetCell = gridCells[nextRow][nextCol];
+
+  // Collision detection: geyser vents
   if (targetCell.isVent) {
+    triggerBump(dCol, dRow);
+    return false;
+  }
+
+  // Prevent invalid tracing: cannot cross own active trace path
+  if (targetCell.inTrace) {
     triggerBump(dCol, dRow);
     return false;
   }
@@ -211,7 +274,16 @@ function movePlayer(dCol, dRow) {
   const worldPos = cellToWorld(nextCol, nextRow);
   player.targetX = worldPos.x;
   player.targetY = worldPos.y;
-  targetCell.claimed = true;
+
+  if (targetCell.claimed) {
+    if (tracePath.length > 0) {
+      completeBoundaryLoop();
+    }
+  } else {
+    targetCell.inTrace = true;
+    tracePath.push({ col: nextCol, row: nextRow });
+  }
+
   return true;
 }
 
@@ -899,6 +971,9 @@ function renderBasinEnvironment() {
       if (cell.claimed) {
         ctx.fillStyle = "rgba(63, 185, 80, 0.16)";
         ctx.fillRect(cell.x, cell.y, cell.size, cell.size);
+      } else if (cell.inTrace) {
+        ctx.fillStyle = "rgba(255, 155, 66, 0.24)";
+        ctx.fillRect(cell.x, cell.y, cell.size, cell.size);
       }
 
       if (hoveredCell && hoveredCell.col === col && hoveredCell.row === row) {
@@ -924,6 +999,25 @@ function renderBasinEnvironment() {
     ctx.moveTo(BASIN.x, gy);
     ctx.lineTo(BASIN.x + BASIN.w, gy);
     ctx.stroke();
+  }
+
+  // Active traced path line
+  if (tracePath.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = "#ff9b42";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(255, 155, 66, 0.75)";
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    tracePath.forEach((step, idx) => {
+      const pos = cellToWorld(step.col, step.row);
+      if (idx === 0) ctx.moveTo(pos.x, pos.y);
+      else ctx.lineTo(pos.x, pos.y);
+    });
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Territory boundaries around claimed cells

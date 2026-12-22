@@ -66,6 +66,37 @@ const geysers = [
   { x: 670, baseHeight: 190, phase: 2.2, speed: 0.9 },
 ];
 
+// Geothermal basin playfield configuration
+const BASIN = { x: 60, y: 100, w: 680, h: 440, gridSize: 40 };
+
+const LEVEL_NAMES = {
+  1: "Steam Vent",
+  2: "Magma Basin",
+  3: "Caldera Core",
+};
+
+const LEVEL_VENTS = {
+  1: [
+    { x: 240, y: 260, radius: 22, phase: 0.0, speed: 1.4 },
+    { x: 540, y: 380, radius: 24, phase: 1.8, speed: 1.1 },
+  ],
+  2: [
+    { x: 200, y: 220, radius: 20, phase: 0.4, speed: 1.6 },
+    { x: 400, y: 320, radius: 26, phase: 2.1, speed: 1.3 },
+    { x: 600, y: 420, radius: 22, phase: 3.7, speed: 1.5 },
+  ],
+  3: [
+    { x: 180, y: 200, radius: 22, phase: 0.2, speed: 1.8 },
+    { x: 580, y: 200, radius: 22, phase: 1.5, speed: 1.7 },
+    { x: 400, y: 320, radius: 28, phase: 2.9, speed: 1.4 },
+    { x: 240, y: 430, radius: 20, phase: 4.1, speed: 1.9 },
+    { x: 560, y: 440, radius: 24, phase: 0.9, speed: 1.6 },
+  ],
+};
+
+// Steam puffs emitted by basin geyser vents
+const ventSteam = [];
+
 function setState(nextState) {
   currentState = nextState;
   mouse.hoveredButton = null;
@@ -173,6 +204,34 @@ function update(dt) {
 
   if (currentState === GameState.PLAYING) {
     elapsedTime += dt;
+
+    // Emit steam puffs from active level vents
+    const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
+    for (const v of vents) {
+      const pressure = (Math.sin(animTime * v.speed + v.phase) + 1) * 0.5;
+      if (Math.random() < (0.25 + pressure * 0.45)) {
+        ventSteam.push({
+          x: v.x + (Math.random() - 0.5) * v.radius * 0.7,
+          y: v.y - 4,
+          vx: (Math.random() - 0.5) * 20,
+          vy: -(28 + pressure * 42 + Math.random() * 18),
+          radius: 5 + Math.random() * 8,
+          life: 0,
+          maxLife: 0.9 + Math.random() * 0.8,
+        });
+      }
+    }
+
+    for (let i = ventSteam.length - 1; i >= 0; i--) {
+      const s = ventSteam[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.radius += 10 * dt;
+      s.life += dt;
+      if (s.life >= s.maxLife) {
+        ventSteam.splice(i, 1);
+      }
+    }
   }
 }
 
@@ -366,39 +425,148 @@ function renderLevelSelect() {
   drawButton(backButton);
 }
 
+function renderBasinEnvironment() {
+  // Surrounding volcanic ridge frame
+  ctx.fillStyle = "#18202c";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  // Subtle ambient thermal glow around the basin
+  const basinGlow = ctx.createRadialGradient(
+    GAME_WIDTH / 2,
+    BASIN.y + BASIN.h / 2,
+    80,
+    GAME_WIDTH / 2,
+    BASIN.y + BASIN.h / 2,
+    460
+  );
+  basinGlow.addColorStop(0, "rgba(255, 110, 45, 0.14)");
+  basinGlow.addColorStop(1, "rgba(11, 19, 32, 0.6)");
+  ctx.fillStyle = basinGlow;
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  // Basin ground
+  ctx.save();
+  drawRoundedRect(BASIN.x, BASIN.y, BASIN.w, BASIN.h, 14);
+  const groundGrad = ctx.createLinearGradient(BASIN.x, BASIN.y, BASIN.x, BASIN.y + BASIN.h);
+  groundGrad.addColorStop(0, "#1c2736");
+  groundGrad.addColorStop(1, "#232a35");
+  ctx.fillStyle = groundGrad;
+  ctx.fill();
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#3a4b61";
+  ctx.stroke();
+  ctx.clip();
+
+  // Planimeter measurement grid
+  ctx.strokeStyle = "rgba(130, 185, 255, 0.11)";
+  ctx.lineWidth = 1;
+  for (let gx = BASIN.x + BASIN.gridSize; gx < BASIN.x + BASIN.w; gx += BASIN.gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(gx, BASIN.y);
+    ctx.lineTo(gx, BASIN.y + BASIN.h);
+    ctx.stroke();
+  }
+  for (let gy = BASIN.y + BASIN.gridSize; gy < BASIN.y + BASIN.h; gy += BASIN.gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(BASIN.x, gy);
+    ctx.lineTo(BASIN.x + BASIN.w, gy);
+    ctx.stroke();
+  }
+
+  // Geyser vents
+  const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
+  for (const v of vents) {
+    const pressure = (Math.sin(animTime * v.speed + v.phase) + 1) * 0.5;
+
+    // Pressure ring
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.radius + 6 + pressure * 10, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 130, 60, ${0.18 + pressure * 0.32})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Crater rim
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#2d333b";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#6e7681";
+    ctx.stroke();
+
+    // Glowing thermal core
+    const coreGrad = ctx.createRadialGradient(v.x, v.y, 2, v.x, v.y, v.radius * 0.72);
+    coreGrad.addColorStop(0, "#fff2b2");
+    coreGrad.addColorStop(0.45, "#ff8c3a");
+    coreGrad.addColorStop(1, "#7a2308");
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, v.radius * (0.55 + pressure * 0.15), 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
+    ctx.fill();
+  }
+
+  // Rising steam puffs
+  for (const s of ventSteam) {
+    const alpha = (1 - s.life / s.maxLife) * 0.35;
+    ctx.fillStyle = `rgba(210, 240, 255, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  // Top HUD bar
+  ctx.fillStyle = "rgba(13, 17, 23, 0.85)";
+  ctx.fillRect(0, 0, GAME_WIDTH, 68);
+  ctx.strokeStyle = "#30363d";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, 68);
+  ctx.lineTo(GAME_WIDTH, 68);
+  ctx.stroke();
+
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ff9b42";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillText(`Level ${selectedLevel}: ${LEVEL_NAMES[selectedLevel] || "Basin"}`, 28, 34);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "16px system-ui, sans-serif";
+  ctx.fillText(`Time: ${elapsedTime.toFixed(1)}s  |  P / ESC: Pause`, GAME_WIDTH - 28, 34);
+}
+
 function render() {
   ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-  drawGeothermalBackground();
 
   if (currentState === GameState.MENU) {
+    drawGeothermalBackground();
     renderMenu();
     return;
   }
   if (currentState === GameState.INSTRUCTIONS) {
+    drawGeothermalBackground();
     renderInstructions();
     return;
   }
   if (currentState === GameState.LEVEL_SELECT) {
+    drawGeothermalBackground();
     renderLevelSelect();
     return;
   }
 
+  renderBasinEnvironment();
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  if (currentState === GameState.PLAYING) {
-    ctx.fillStyle = "#3fb950";
-    ctx.font = "bold 28px system-ui, sans-serif";
-    ctx.fillText(`PLAYING — LEVEL ${selectedLevel}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
+  if (currentState === GameState.PAUSED) {
+    ctx.fillStyle = "rgba(11, 19, 32, 0.72)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    ctx.fillStyle = "#c9d1d9";
-    ctx.font = "18px system-ui, sans-serif";
-    ctx.fillText(
-      `Time: ${elapsedTime.toFixed(1)}s  |  P / ESC: Pause  |  G: Game Over`,
-      GAME_WIDTH / 2,
-      GAME_HEIGHT / 2 + 24
-    );
-  } else if (currentState === GameState.PAUSED) {
     ctx.fillStyle = "#d29922";
     ctx.font = "bold 36px system-ui, sans-serif";
     ctx.fillText("PAUSED", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
@@ -407,6 +575,9 @@ function render() {
     ctx.font = "18px system-ui, sans-serif";
     ctx.fillText("Press P or ESC to Resume", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
   } else if (currentState === GameState.GAME_OVER) {
+    ctx.fillStyle = "rgba(11, 19, 32, 0.78)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
     ctx.fillStyle = "#f85149";
     ctx.font = "bold 40px system-ui, sans-serif";
     ctx.fillText("GAME OVER", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 30);

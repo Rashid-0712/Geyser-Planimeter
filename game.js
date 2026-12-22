@@ -74,7 +74,7 @@ const GRID_ROWS = Math.floor(BASIN.h / BASIN.gridSize); // 11
 let gridCells = [];
 let hoveredCell = null;
 
-// Player state for grid-based movement
+// Player state for grid-based movement (Planimeter Rig)
 const player = {
   col: 0,
   row: 0,
@@ -83,6 +83,12 @@ const player = {
   targetX: BASIN.x + BASIN.gridSize / 2,
   targetY: BASIN.y + BASIN.gridSize / 2,
   moveSpeed: 280,
+  angle: 0,
+  wheelRotation: 0,
+  isMoving: false,
+  bumpTimer: 0,
+  bumpDx: 0,
+  bumpDy: 0,
 };
 
 const LEVEL_NAMES = {
@@ -169,19 +175,34 @@ function initGrid() {
   player.y = startPos.y;
   player.targetX = startPos.x;
   player.targetY = startPos.y;
+  player.angle = 0;
+  player.wheelRotation = 0;
+  player.isMoving = false;
+  player.bumpTimer = 0;
   gridCells[0][0].claimed = true;
 }
 
+function triggerBump(dCol, dRow) {
+  player.bumpTimer = 0.16;
+  player.bumpDx = dCol * 6;
+  player.bumpDy = dRow * 6;
+}
+
 function movePlayer(dCol, dRow) {
+  player.angle = Math.atan2(dRow, dCol);
   const nextCol = player.col + dCol;
   const nextRow = player.row + dRow;
 
+  // Collision detection: basin boundaries
   if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) {
+    triggerBump(dCol, dRow);
     return false;
   }
 
+  // Collision detection: geyser vents
   const targetCell = gridCells[nextRow][nextCol];
   if (targetCell.isVent) {
+    triggerBump(dCol, dRow);
     return false;
   }
 
@@ -324,9 +345,16 @@ function update(dt) {
       const step = Math.min(dist, player.moveSpeed * dt);
       player.x += (dx / dist) * step;
       player.y += (dy / dist) * step;
+      player.wheelRotation += step * 0.14;
+      player.isMoving = true;
     } else {
       player.x = player.targetX;
       player.y = player.targetY;
+      player.isMoving = false;
+    }
+
+    if (player.bumpTimer > 0) {
+      player.bumpTimer = Math.max(0, player.bumpTimer - dt);
     }
 
     // Emit steam puffs from active level vents
@@ -440,17 +468,60 @@ function drawGeothermalBackground() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     ctx.fill();
-    // Player marker
+    // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
+  const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
+  const rigX = player.x + player.bumpDx * bumpOffset;
+  const rigY = player.y + player.bumpDy * bumpOffset + (player.isMoving ? Math.sin(animTime * 28) * 1.2 : 0);
+
+  ctx.translate(rigX, rigY);
+  ctx.rotate(player.angle);
+
+  // Articulated tracer arm
+  ctx.strokeStyle = "#8b949e";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
-  ctx.fillStyle = "#58a6ff";
-  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#ffffff";
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(12, 0);
   ctx.stroke();
+
+  // Rig chassis
+  ctx.fillStyle = "#1f6feb";
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2;
+  drawRoundedRect(-11, -9, 22, 18, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boundary wheel (rotates with movement)
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.wheelRotation);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d29922";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#fff2b2";
+  ctx.stroke();
+
+  // Wheel spokes
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 6);
+  ctx.strokeStyle = "#0b1320";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Direction indicator tip
+  ctx.beginPath();
+  ctx.arc(12, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#3fb950";
+  ctx.fill();
+
   ctx.restore();
 
   ctx.restore();
@@ -483,17 +554,60 @@ function drawButton(btn, isSelected = false) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
-  // Player marker
+  // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
+  const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
+  const rigX = player.x + player.bumpDx * bumpOffset;
+  const rigY = player.y + player.bumpDy * bumpOffset + (player.isMoving ? Math.sin(animTime * 28) * 1.2 : 0);
+
+  ctx.translate(rigX, rigY);
+  ctx.rotate(player.angle);
+
+  // Articulated tracer arm
+  ctx.strokeStyle = "#8b949e";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
-  ctx.fillStyle = "#58a6ff";
-  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#ffffff";
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(12, 0);
   ctx.stroke();
+
+  // Rig chassis
+  ctx.fillStyle = "#1f6feb";
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2;
+  drawRoundedRect(-11, -9, 22, 18, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boundary wheel (rotates with movement)
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.wheelRotation);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d29922";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#fff2b2";
+  ctx.stroke();
+
+  // Wheel spokes
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 6);
+  ctx.strokeStyle = "#0b1320";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Direction indicator tip
+  ctx.beginPath();
+  ctx.arc(12, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#3fb950";
+  ctx.fill();
+
   ctx.restore();
 
   ctx.restore();
@@ -515,17 +629,60 @@ function renderMenu() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Measure the thermal basins. Master the eruptions.", GAME_WIDTH / 2, 185);
-  // Player marker
+  // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
+  const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
+  const rigX = player.x + player.bumpDx * bumpOffset;
+  const rigY = player.y + player.bumpDy * bumpOffset + (player.isMoving ? Math.sin(animTime * 28) * 1.2 : 0);
+
+  ctx.translate(rigX, rigY);
+  ctx.rotate(player.angle);
+
+  // Articulated tracer arm
+  ctx.strokeStyle = "#8b949e";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
-  ctx.fillStyle = "#58a6ff";
-  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#ffffff";
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(12, 0);
   ctx.stroke();
+
+  // Rig chassis
+  ctx.fillStyle = "#1f6feb";
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2;
+  drawRoundedRect(-11, -9, 22, 18, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boundary wheel (rotates with movement)
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.wheelRotation);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d29922";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#fff2b2";
+  ctx.stroke();
+
+  // Wheel spokes
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 6);
+  ctx.strokeStyle = "#0b1320";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Direction indicator tip
+  ctx.beginPath();
+  ctx.arc(12, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#3fb950";
+  ctx.fill();
+
   ctx.restore();
 
   ctx.restore();
@@ -563,17 +720,60 @@ function renderInstructions() {
   lines.forEach((line, idx) => {
     ctx.fillText(line, GAME_WIDTH / 2, 220 + idx * 52);
   });
-  // Player marker
+  // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
+  const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
+  const rigX = player.x + player.bumpDx * bumpOffset;
+  const rigY = player.y + player.bumpDy * bumpOffset + (player.isMoving ? Math.sin(animTime * 28) * 1.2 : 0);
+
+  ctx.translate(rigX, rigY);
+  ctx.rotate(player.angle);
+
+  // Articulated tracer arm
+  ctx.strokeStyle = "#8b949e";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
-  ctx.fillStyle = "#58a6ff";
-  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#ffffff";
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(12, 0);
   ctx.stroke();
+
+  // Rig chassis
+  ctx.fillStyle = "#1f6feb";
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2;
+  drawRoundedRect(-11, -9, 22, 18, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boundary wheel (rotates with movement)
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.wheelRotation);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d29922";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#fff2b2";
+  ctx.stroke();
+
+  // Wheel spokes
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 6);
+  ctx.strokeStyle = "#0b1320";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Direction indicator tip
+  ctx.beginPath();
+  ctx.arc(12, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#3fb950";
+  ctx.fill();
+
   ctx.restore();
 
   ctx.restore();
@@ -593,17 +793,60 @@ function renderLevelSelect() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Choose a geothermal zone to begin", GAME_WIDTH / 2, 165);
-  // Player marker
+  // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
+  const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
+  const rigX = player.x + player.bumpDx * bumpOffset;
+  const rigY = player.y + player.bumpDy * bumpOffset + (player.isMoving ? Math.sin(animTime * 28) * 1.2 : 0);
+
+  ctx.translate(rigX, rigY);
+  ctx.rotate(player.angle);
+
+  // Articulated tracer arm
+  ctx.strokeStyle = "#8b949e";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
-  ctx.fillStyle = "#58a6ff";
-  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#ffffff";
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(12, 0);
   ctx.stroke();
+
+  // Rig chassis
+  ctx.fillStyle = "#1f6feb";
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2;
+  drawRoundedRect(-11, -9, 22, 18, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boundary wheel (rotates with movement)
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.wheelRotation);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d29922";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#fff2b2";
+  ctx.stroke();
+
+  // Wheel spokes
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 6);
+  ctx.strokeStyle = "#0b1320";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Direction indicator tip
+  ctx.beginPath();
+  ctx.arc(12, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#3fb950";
+  ctx.fill();
+
   ctx.restore();
 
   ctx.restore();
@@ -758,17 +1001,60 @@ function renderBasinEnvironment() {
     ctx.fill();
   }
 
-  // Player marker
+  // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
+  const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
+  const rigX = player.x + player.bumpDx * bumpOffset;
+  const rigY = player.y + player.bumpDy * bumpOffset + (player.isMoving ? Math.sin(animTime * 28) * 1.2 : 0);
+
+  ctx.translate(rigX, rigY);
+  ctx.rotate(player.angle);
+
+  // Articulated tracer arm
+  ctx.strokeStyle = "#8b949e";
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, 11, 0, Math.PI * 2);
-  ctx.fillStyle = "#58a6ff";
-  ctx.shadowColor = "rgba(88, 166, 255, 0.7)";
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#ffffff";
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(12, 0);
   ctx.stroke();
+
+  // Rig chassis
+  ctx.fillStyle = "#1f6feb";
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2;
+  drawRoundedRect(-11, -9, 22, 18, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boundary wheel (rotates with movement)
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.wheelRotation);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#d29922";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#fff2b2";
+  ctx.stroke();
+
+  // Wheel spokes
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.moveTo(0, -6);
+  ctx.lineTo(0, 6);
+  ctx.strokeStyle = "#0b1320";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Direction indicator tip
+  ctx.beginPath();
+  ctx.arc(12, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = "#3fb950";
+  ctx.fill();
+
   ctx.restore();
 
   ctx.restore();

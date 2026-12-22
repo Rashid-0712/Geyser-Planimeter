@@ -85,7 +85,7 @@ const player = {
   y: BASIN.y + BASIN.gridSize / 2,
   targetX: BASIN.x + BASIN.gridSize / 2,
   targetY: BASIN.y + BASIN.gridSize / 2,
-  moveSpeed: 280,
+  moveSpeed: 320,
   dashSpeed: 820,
   angle: 0,
   wheelRotation: 0,
@@ -401,36 +401,39 @@ function isSteamObstacle(col, row) {
   );
 }
 
+function canMoveTo(col, row) {
+  if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) {
+    return { ok: false, reason: "BASIN BOUNDARY!" };
+  }
+  const cell = gridCells[row][col];
+  if (cell.isVent) {
+    return { ok: false, reason: "GEYSER VENT HAZARD!" };
+  }
+  if (cell.isRock) {
+    return { ok: false, reason: "VOLCANIC ROCK OBSTACLE!" };
+  }
+  if (isSteamObstacle(col, row)) {
+    return { ok: false, reason: "STEAM ERUPTION HAZARD!" };
+  }
+  if (cell.inTrace) {
+    return { ok: false, reason: "INVALID TRACE: CANNOT CROSS PATH!" };
+  }
+  return { ok: true, reason: "" };
+}
+
 function movePlayer(dCol, dRow) {
   player.angle = Math.atan2(dRow, dCol);
   const nextCol = player.col + dCol;
   const nextRow = player.row + dRow;
 
-  // Collision detection: basin boundaries
-  if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) {
+  const check = canMoveTo(nextCol, nextRow);
+  if (!check.ok) {
     triggerBump(dCol, dRow);
+    feedbackBanner = { text: check.reason, color: "#f85149", timer: 0.9 };
     return false;
   }
 
   const targetCell = gridCells[nextRow][nextCol];
-
-  // Collision detection: geyser vents, volcanic rocks & temporary steam obstacles
-  if (targetCell.isVent || targetCell.isRock) {
-    triggerBump(dCol, dRow);
-    return false;
-  }
-
-  if (isSteamObstacle(nextCol, nextRow)) {
-    triggerBump(dCol, dRow);
-    feedbackBanner = { text: "STEAM ERUPTION OBSTACLE!", color: "#f85149", timer: 1.0 };
-    return false;
-  }
-
-  // Prevent invalid tracing: cannot cross own active trace path
-  if (targetCell.inTrace) {
-    triggerBump(dCol, dRow);
-    return false;
-  }
 
   // Battery consumption checks
   if (batteries.drive < batteries.driveMoveCost) {
@@ -497,9 +500,8 @@ function performDash() {
     const nextCol = player.col + dCol;
     const nextRow = player.row + dRow;
 
-    if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) break;
+    if (!canMoveTo(nextCol, nextRow).ok) break;
     const targetCell = gridCells[nextRow][nextCol];
-    if (targetCell.isVent || targetCell.isRock || targetCell.inTrace || isSteamObstacle(nextCol, nextRow)) break;
     if (!targetCell.claimed && batteries.tracer < batteries.tracerStepCost) break;
 
     player.col = nextCol;

@@ -177,13 +177,14 @@ function worldToCell(wx, wy) {
 
 function initGrid() {
   const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
+  const isLevel1 = selectedLevel === 1;
   activeVents = vents.map((v, idx) => ({
     ...v,
     state: "INACTIVE", // INACTIVE | WARNING | ERUPTING
-    cycleTimer: (idx * 2.1) % 7.0,
-    inactiveDur: 4.0,
-    warningDur: 1.5,
-    eruptDur: 2.5,
+    cycleTimer: (idx * 2.5) % (isLevel1 ? 10.0 : 8.0),
+    inactiveDur: isLevel1 ? 6.5 : 4.0,
+    warningDur: isLevel1 ? 2.0 : 1.5,
+    eruptDur: isLevel1 ? 1.5 : 2.5,
   }));
   gridCells = [];
 
@@ -1481,6 +1482,33 @@ function renderBasinEnvironment() {
   ctx.restore();
 
   ctx.restore();
+
+  // Level 1 guided tutorial prompt
+  if (selectedLevel === 1 && currentState === GameState.PLAYING) {
+    let tutorialText = "";
+    if (claimedCellsCount === 1 && tracePath.length === 0) {
+      tutorialText = "Tutorial: Use Arrow Keys or WASD to move the planimeter rig.";
+    } else if (tracePath.length > 0) {
+      tutorialText = "Tutorial: Return to green territory to close the loop and enclose area!";
+    } else {
+      tutorialText = "Tutorial: Press SPACE / SHIFT to Dash! Enclose 45% of the basin.";
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgba(13, 17, 23, 0.82)";
+    drawRoundedRect(GAME_WIDTH / 2 - 270, BASIN.y + BASIN.h - 38, 540, 28, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#3a506b";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#9ecbff";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText(tutorialText, GAME_WIDTH / 2, BASIN.y + BASIN.h - 24);
+    ctx.restore();
+  }
 
   // Top HUD bar
   ctx.fillStyle = "rgba(13, 17, 23, 0.85)";

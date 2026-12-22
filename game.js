@@ -151,6 +151,7 @@ const LEVEL_VENTS = {
 
 // Steam puffs emitted by basin geyser vents
 const ventSteam = [];
+let activeVents = [];
 
 function setState(nextState) {
   currentState = nextState;
@@ -176,6 +177,14 @@ function worldToCell(wx, wy) {
 
 function initGrid() {
   const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
+  activeVents = vents.map((v, idx) => ({
+    ...v,
+    state: "INACTIVE", // INACTIVE | WARNING | ERUPTING
+    cycleTimer: (idx * 2.1) % 7.0,
+    inactiveDur: 4.0,
+    warningDur: 1.5,
+    eruptDur: 2.5,
+  }));
   gridCells = [];
 
   for (let row = 0; row < GRID_ROWS; row++) {
@@ -328,6 +337,13 @@ function completeBoundaryLoop() {
   updateAreaMetrics(newlyClaimed);
 }
 
+function isSteamObstacle(col, row) {
+  const pos = cellToWorld(col, row);
+  return activeVents.some(
+    (v) => v.state === "ERUPTING" && Math.hypot(pos.x - v.x, pos.y - v.y) <= v.radius + 38
+  );
+}
+
 function movePlayer(dCol, dRow) {
   player.angle = Math.atan2(dRow, dCol);
   const nextCol = player.col + dCol;
@@ -341,9 +357,15 @@ function movePlayer(dCol, dRow) {
 
   const targetCell = gridCells[nextRow][nextCol];
 
-  // Collision detection: geyser vents
+  // Collision detection: geyser vents & temporary steam obstacles
   if (targetCell.isVent) {
     triggerBump(dCol, dRow);
+    return false;
+  }
+
+  if (isSteamObstacle(nextCol, nextRow)) {
+    triggerBump(dCol, dRow);
+    feedbackBanner = { text: "STEAM ERUPTION OBSTACLE!", color: "#f85149", timer: 1.0 };
     return false;
   }
 
@@ -415,7 +437,7 @@ function performDash() {
 
     if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) break;
     const targetCell = gridCells[nextRow][nextCol];
-    if (targetCell.isVent || targetCell.inTrace) break;
+    if (targetCell.isVent || targetCell.inTrace || isSteamObstacle(nextCol, nextRow)) break;
     if (!targetCell.claimed && batteries.tracer < batteries.tracerStepCost) break;
 
     player.col = nextCol;
@@ -635,19 +657,30 @@ function update(dt) {
       batteries.tracer = Math.max(0, batteries.tracer - batteries.tracerIdleDrain * dt);
     }
 
-    // Emit steam puffs from active level vents
-    const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
-    for (const v of vents) {
-      const pressure = (Math.sin(animTime * v.speed + v.phase) + 1) * 0.5;
-      if (Math.random() < (0.25 + pressure * 0.45)) {
+    // Update geyser eruption pressure cycles & emit steam puffs
+    for (const v of activeVents) {
+      const totalCycle = v.inactiveDur + v.warningDur + v.eruptDur;
+      v.cycleTimer = (v.cycleTimer + dt) % totalCycle;
+
+      if (v.cycleTimer < v.inactiveDur) {
+        v.state = "INACTIVE";
+      } else if (v.cycleTimer < v.inactiveDur + v.warningDur) {
+        v.state = "WARNING";
+      } else {
+        v.state = "ERUPTING";
+      }
+
+      const spawnChance = v.state === "ERUPTING" ? 0.9 : v.state === "WARNING" ? 0.45 : 0.15;
+      if (Math.random() < spawnChance) {
+        const isErupting = v.state === "ERUPTING";
         ventSteam.push({
-          x: v.x + (Math.random() - 0.5) * v.radius * 0.7,
+          x: v.x + (Math.random() - 0.5) * v.radius * (isErupting ? 1.4 : 0.7),
           y: v.y - 4,
-          vx: (Math.random() - 0.5) * 20,
-          vy: -(28 + pressure * 42 + Math.random() * 18),
-          radius: 5 + Math.random() * 8,
+          vx: (Math.random() - 0.5) * (isErupting ? 46 : 18),
+          vy: -(isErupting ? 75 + Math.random() * 55 : 22 + Math.random() * 20),
+          radius: isErupting ? 9 + Math.random() * 12 : 5 + Math.random() * 7,
           life: 0,
-          maxLife: 0.9 + Math.random() * 0.8,
+          maxLife: isErupting ? 0.7 + Math.random() * 0.5 : 0.9 + Math.random() * 0.7,
         });
       }
     }
@@ -1320,17 +1353,35 @@ function renderBasinEnvironment() {
     }
   }
 
-  // Geyser vents
-  const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
-  for (const v of vents) {
+  // Geyser vents (INACTIVE, WARNING, ERUPTING)
+  for (const v of activeVents) {
     const pressure = (Math.sin(animTime * v.speed + v.phase) + 1) * 0.5;
 
-    // Pressure ring
-    ctx.beginPath();
-    ctx.arc(v.x, v.y, v.radius + 6 + pressure * 10, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 130, 60, ${0.18 + pressure * 0.32})`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // Temporary steam obstacle zone during eruption
+    if (v.state === "ERUPTING") {
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.radius + 36, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(210, 240, 255, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(121, 192, 255, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (v.state === "WARNING") {
+      // Visual warning before eruption
+      const warnPulse = 0.5 + 0.5 * Math.sin(animTime * 14);
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.radius + 14 + warnPulse * 12, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(248, 81, 73, ${0.45 + warnPulse * 0.5})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else {
+      // Inactive pressure ring
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.radius + 6 + pressure * 8, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 130, 60, ${0.15 + pressure * 0.2})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
     // Crater rim
     ctx.beginPath();
@@ -1338,16 +1389,16 @@ function renderBasinEnvironment() {
     ctx.fillStyle = "#2d333b";
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#6e7681";
+    ctx.strokeStyle = v.state === "WARNING" ? "#f85149" : v.state === "ERUPTING" ? "#79c0ff" : "#6e7681";
     ctx.stroke();
 
     // Glowing thermal core
     const coreGrad = ctx.createRadialGradient(v.x, v.y, 2, v.x, v.y, v.radius * 0.72);
-    coreGrad.addColorStop(0, "#fff2b2");
-    coreGrad.addColorStop(0.45, "#ff8c3a");
-    coreGrad.addColorStop(1, "#7a2308");
+    coreGrad.addColorStop(0, v.state === "ERUPTING" ? "#e0f7ff" : "#fff2b2");
+    coreGrad.addColorStop(0.45, v.state === "ERUPTING" ? "#58a6ff" : "#ff8c3a");
+    coreGrad.addColorStop(1, v.state === "ERUPTING" ? "#1f6feb" : "#7a2308");
     ctx.beginPath();
-    ctx.arc(v.x, v.y, v.radius * (0.55 + pressure * 0.15), 0, Math.PI * 2);
+    ctx.arc(v.x, v.y, v.radius * (v.state === "ERUPTING" ? 0.78 : 0.55 + pressure * 0.15), 0, Math.PI * 2);
     ctx.fillStyle = coreGrad;
     ctx.fill();
   }

@@ -119,6 +119,14 @@ const LEVEL_TIME_LIMITS = {
   3: 65,
 };
 
+// Multiple territory objectives: Survey Beacons to enclose
+const LEVEL_OBJECTIVES = {
+  1: [{ col: 12, row: 5 }],
+  2: [{ col: 14, row: 2 }, { col: 14, row: 8 }],
+  3: [{ col: 14, row: 2 }, { col: 8, row: 5 }, { col: 14, row: 8 }],
+};
+
+let activeBeacons = [];
 let totalClaimableCells = 0;
 let claimedCellsCount = 1;
 let feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
@@ -268,6 +276,9 @@ function initGrid() {
   batteries.drive = 100;
   batteries.tracer = 100;
   feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
+
+  const objs = LEVEL_OBJECTIVES[selectedLevel] || [];
+  activeBeacons = objs.map((b) => ({ ...b, captured: false }));
 }
 
 function getClaimedAreaPercent() {
@@ -287,16 +298,30 @@ function updateAreaMetrics(newlyClaimed) {
   const targetPercent = LEVEL_TARGETS[selectedLevel] || 50;
   const currentPercent = getClaimedAreaPercent();
 
-  if (currentPercent >= targetPercent) {
+  // Check Survey Beacon objectives
+  for (const b of activeBeacons) {
+    if (gridCells[b.row]?.[b.col]?.claimed) {
+      b.captured = true;
+    }
+  }
+  const allBeaconsCaptured = activeBeacons.every((b) => b.captured);
+
+  if (currentPercent >= targetPercent && allBeaconsCaptured) {
     if (selectedLevel >= unlockedLevel && unlockedLevel < 3) {
       unlockedLevel = selectedLevel + 1;
     }
     feedbackBanner = {
-      text: `Target Reached! (${currentPercent.toFixed(1)}%)`,
+      text: `All Objectives Complete! (${currentPercent.toFixed(1)}%)`,
       color: "#3fb950",
       timer: 2.5,
     };
     setState(GameState.LEVEL_COMPLETE);
+  } else if (currentPercent >= targetPercent && !allBeaconsCaptured) {
+    feedbackBanner = {
+      text: "Area reached! Enclose remaining Survey Beacons!",
+      color: "#d29922",
+      timer: 2.0,
+    };
   } else if (newlyClaimed > 0) {
     feedbackBanner = {
       text: `+${newlyClaimed} cells enclosed (${currentPercent.toFixed(1)}%)`,
@@ -681,12 +706,19 @@ function update(dt) {
       player.bumpTimer = Math.max(0, player.bumpTimer - dt);
     }
 
+    // Quick repositioning check: standing in an active steam eruption drains batteries
+    if (isSteamObstacle(player.col, player.row)) {
+      batteries.drive = Math.max(0, batteries.drive - 18 * dt);
+      batteries.tracer = Math.max(0, batteries.tracer - 18 * dt);
+      if (feedbackBanner.timer <= 0) {
+        feedbackBanner = { text: "STEAM HEAT! REPOSITION!", color: "#f85149", timer: 0.6 };
+      }
+    }
     // Battery regeneration & passive tracer drain
-    if (!player.isMoving) {
       batteries.drive = Math.min(100, batteries.drive + batteries.driveRegenRate * dt);
     }
+    if (!player.isMoving) {
     if (tracePath.length === 0) {
-      batteries.tracer = Math.min(100, batteries.tracer + batteries.tracerRegenRate * dt);
     } else {
       batteries.tracer = Math.max(0, batteries.tracer - batteries.tracerIdleDrain * dt);
     }
@@ -813,7 +845,25 @@ function drawGeothermalBackground() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     ctx.fill();
-    // Dash afterimage trail
+    // Survey Beacons (multiple territory objectives)
+  for (const b of activeBeacons) {
+    const pos = cellToWorld(b.col, b.row);
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = b.captured ? "#3fb950" : "#ffd1a8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
     ctx.save();
@@ -911,6 +961,24 @@ function drawButton(btn, isSelected = false) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+  // Survey Beacons (multiple territory objectives)
+  for (const b of activeBeacons) {
+    const pos = cellToWorld(b.col, b.row);
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = b.captured ? "#3fb950" : "#ffd1a8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -998,6 +1066,24 @@ function renderMenu() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Measure the thermal basins. Master the eruptions.", GAME_WIDTH / 2, 185);
+  // Survey Beacons (multiple territory objectives)
+  for (const b of activeBeacons) {
+    const pos = cellToWorld(b.col, b.row);
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = b.captured ? "#3fb950" : "#ffd1a8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -1101,6 +1187,24 @@ function renderInstructions() {
   lines.forEach((line, idx) => {
     ctx.fillText(line, GAME_WIDTH / 2, 220 + idx * 52);
   });
+  // Survey Beacons (multiple territory objectives)
+  for (const b of activeBeacons) {
+    const pos = cellToWorld(b.col, b.row);
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = b.captured ? "#3fb950" : "#ffd1a8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -1186,6 +1290,24 @@ function renderLevelSelect() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Choose a geothermal zone to begin", GAME_WIDTH / 2, 165);
+  // Survey Beacons (multiple territory objectives)
+  for (const b of activeBeacons) {
+    const pos = cellToWorld(b.col, b.row);
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = b.captured ? "#3fb950" : "#ffd1a8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -1471,6 +1593,24 @@ function renderBasinEnvironment() {
     ctx.fill();
   }
 
+  // Survey Beacons (multiple territory objectives)
+  for (const b of activeBeacons) {
+    const pos = cellToWorld(b.col, b.row);
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * 5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = b.captured ? "#3fb950" : "#ffd1a8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -1589,9 +1729,14 @@ function renderBasinEnvironment() {
   const timeLimit = LEVEL_TIME_LIMITS[selectedLevel] || 90;
   const timeLeft = Math.max(0, timeLimit - elapsedTime);
 
+  const capturedCount = activeBeacons.filter((b) => b.captured).length;
   ctx.fillStyle = areaPct >= targetPct ? "#3fb950" : "#79c0ff";
   ctx.font = "bold 15px system-ui, sans-serif";
-  ctx.fillText(`Area: ${areaPct.toFixed(1)}% / ${targetPct}%  (${claimedCellsCount} cells)`, 24, 48);
+  ctx.fillText(
+    `Area: ${areaPct.toFixed(1)}% / ${targetPct}%  |  Beacons: ${capturedCount}/${activeBeacons.length}`,
+    24,
+    48
+  );
 
   // Progress bar
   const barX = 330;

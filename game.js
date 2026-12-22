@@ -85,13 +85,20 @@ const player = {
   targetX: BASIN.x + BASIN.gridSize / 2,
   targetY: BASIN.y + BASIN.gridSize / 2,
   moveSpeed: 280,
+  dashSpeed: 820,
   angle: 0,
   wheelRotation: 0,
   isMoving: false,
+  isDashing: false,
+  dashCooldown: 1.5,
+  dashCooldownTimer: 0,
+  dashDriveCost: 15,
   bumpTimer: 0,
   bumpDx: 0,
   bumpDy: 0,
 };
+
+const dashTrail = [];
 
 const LEVEL_NAMES = {
   1: "Steam Vent",
@@ -215,7 +222,10 @@ function initGrid() {
   player.angle = 0;
   player.wheelRotation = 0;
   player.isMoving = false;
+  player.isDashing = false;
+  player.dashCooldownTimer = 0;
   player.bumpTimer = 0;
+  dashTrail.length = 0;
   gridCells[0][0].claimed = true;
   claimedCellsCount = 1;
   batteries.drive = 100;
@@ -377,6 +387,67 @@ function movePlayer(dCol, dRow) {
   return true;
 }
 
+function performDash() {
+  if (player.dashCooldownTimer > 0) {
+    feedbackBanner = {
+      text: `DASH COOLDOWN (${player.dashCooldownTimer.toFixed(1)}s)`,
+      color: "#d29922",
+      timer: 0.8,
+    };
+    return false;
+  }
+
+  if (batteries.drive < player.dashDriveCost) {
+    feedbackBanner = { text: "LOW DRIVE FOR DASH!", color: "#f85149", timer: 1.0 };
+    return false;
+  }
+
+  const dCol = Math.round(Math.cos(player.angle));
+  const dRow = Math.round(Math.sin(player.angle));
+  if (dCol === 0 && dRow === 0) return false;
+
+  let stepsMoved = 0;
+  const maxDashSteps = 3;
+
+  for (let i = 0; i < maxDashSteps; i++) {
+    const nextCol = player.col + dCol;
+    const nextRow = player.row + dRow;
+
+    if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) break;
+    const targetCell = gridCells[nextRow][nextCol];
+    if (targetCell.isVent || targetCell.inTrace) break;
+    if (!targetCell.claimed && batteries.tracer < batteries.tracerStepCost) break;
+
+    player.col = nextCol;
+    player.row = nextRow;
+    stepsMoved++;
+
+    if (targetCell.claimed) {
+      if (tracePath.length > 0) {
+        completeBoundaryLoop();
+        break;
+      }
+    } else {
+      batteries.tracer = Math.max(0, batteries.tracer - batteries.tracerStepCost);
+      targetCell.inTrace = true;
+      tracePath.push({ col: nextCol, row: nextRow });
+    }
+  }
+
+  if (stepsMoved === 0) {
+    triggerBump(dCol, dRow);
+    return false;
+  }
+
+  batteries.drive = Math.max(0, batteries.drive - player.dashDriveCost);
+  player.dashCooldownTimer = player.dashCooldown;
+  player.isDashing = true;
+  const worldPos = cellToWorld(player.col, player.row);
+  player.targetX = worldPos.x;
+  player.targetY = worldPos.y;
+  return true;
+}
+
 function startGame() {
   elapsedTime = 0;
   ventSteam.length = 0;
@@ -468,6 +539,9 @@ window.addEventListener("keydown", (event) => {
     } else if (key === "arrowright" || key === "d") {
       event.preventDefault();
       movePlayer(1, 0);
+    } else if (key === "shift" || key === " ") {
+      event.preventDefault();
+      performDash();
     }
   } else if (currentState === GameState.PAUSED) {
     if (key === "p" || key === "escape") {
@@ -518,16 +592,33 @@ function update(dt) {
     const dx = player.targetX - player.x;
     const dy = player.targetY - player.y;
     const dist = Math.hypot(dx, dy);
+    const activeSpeed = player.isDashing ? player.dashSpeed : player.moveSpeed;
     if (dist > 0.5) {
-      const step = Math.min(dist, player.moveSpeed * dt);
+      const step = Math.min(dist, activeSpeed * dt);
       player.x += (dx / dist) * step;
       player.y += (dy / dist) * step;
       player.wheelRotation += step * 0.14;
       player.isMoving = true;
+
+      if (player.isDashing) {
+        dashTrail.push({ x: player.x, y: player.y, angle: player.angle, life: 0, maxLife: 0.28 });
+      }
     } else {
       player.x = player.targetX;
       player.y = player.targetY;
       player.isMoving = false;
+      player.isDashing = false;
+    }
+
+    if (player.dashCooldownTimer > 0) {
+      player.dashCooldownTimer = Math.max(0, player.dashCooldownTimer - dt);
+    }
+
+    for (let i = dashTrail.length - 1; i >= 0; i--) {
+      dashTrail[i].life += dt;
+      if (dashTrail[i].life >= dashTrail[i].maxLife) {
+        dashTrail.splice(i, 1);
+      }
     }
 
     if (player.bumpTimer > 0) {
@@ -655,7 +746,19 @@ function drawGeothermalBackground() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     ctx.fill();
-    // Player-controlled Planimeter Rig & Boundary Wheel
+    // Dash afterimage trail
+  for (const t of dashTrail) {
+    const alpha = (1 - t.life / t.maxLife) * 0.5;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.fillStyle = `rgba(121, 192, 255, ${alpha})`;
+    drawRoundedRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
   const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
   const rigX = player.x + player.bumpDx * bumpOffset;
@@ -741,6 +844,18 @@ function drawButton(btn, isSelected = false) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+  // Dash afterimage trail
+  for (const t of dashTrail) {
+    const alpha = (1 - t.life / t.maxLife) * 0.5;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.fillStyle = `rgba(121, 192, 255, ${alpha})`;
+    drawRoundedRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
   const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
@@ -816,6 +931,18 @@ function renderMenu() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Measure the thermal basins. Master the eruptions.", GAME_WIDTH / 2, 185);
+  // Dash afterimage trail
+  for (const t of dashTrail) {
+    const alpha = (1 - t.life / t.maxLife) * 0.5;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.fillStyle = `rgba(121, 192, 255, ${alpha})`;
+    drawRoundedRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
   const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
@@ -907,6 +1034,18 @@ function renderInstructions() {
   lines.forEach((line, idx) => {
     ctx.fillText(line, GAME_WIDTH / 2, 220 + idx * 52);
   });
+  // Dash afterimage trail
+  for (const t of dashTrail) {
+    const alpha = (1 - t.life / t.maxLife) * 0.5;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.fillStyle = `rgba(121, 192, 255, ${alpha})`;
+    drawRoundedRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
   const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
@@ -980,6 +1119,18 @@ function renderLevelSelect() {
   ctx.fillStyle = "#9ecbff";
   ctx.font = "16px system-ui, sans-serif";
   ctx.fillText("Choose a geothermal zone to begin", GAME_WIDTH / 2, 165);
+  // Dash afterimage trail
+  for (const t of dashTrail) {
+    const alpha = (1 - t.life / t.maxLife) * 0.5;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.fillStyle = `rgba(121, 192, 255, ${alpha})`;
+    drawRoundedRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
   const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
@@ -1210,6 +1361,18 @@ function renderBasinEnvironment() {
     ctx.fill();
   }
 
+  // Dash afterimage trail
+  for (const t of dashTrail) {
+    const alpha = (1 - t.life / t.maxLife) * 0.5;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.angle);
+    ctx.fillStyle = `rgba(121, 192, 255, ${alpha})`;
+    drawRoundedRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Player-controlled Planimeter Rig & Boundary Wheel
   ctx.save();
   const bumpOffset = player.bumpTimer > 0 ? Math.sin((player.bumpTimer / 0.16) * Math.PI) : 0;
@@ -1320,9 +1483,22 @@ function renderBasinEnvironment() {
     ctx.restore();
   }
 
-  // Bottom HUD: Two independent battery gauges
+  // Bottom HUD: Two independent battery gauges + Dash status
   drawBatteryGauge("DRIVE", batteries.drive, 60, GAME_HEIGHT - 42, 220, 20, "#58a6ff");
   drawBatteryGauge("TRACER", batteries.tracer, GAME_WIDTH - 280, GAME_HEIGHT - 42, 220, 20, "#ff9b42");
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  if (player.dashCooldownTimer > 0) {
+    ctx.fillStyle = "#d29922";
+    ctx.fillText(`DASH: ${player.dashCooldownTimer.toFixed(1)}s`, GAME_WIDTH / 2, GAME_HEIGHT - 32);
+  } else {
+    ctx.fillStyle = "#3fb950";
+    ctx.fillText("DASH READY (SPACE / SHIFT)", GAME_WIDTH / 2, GAME_HEIGHT - 32);
+  }
+  ctx.restore();
 }
 
 function drawBatteryGauge(label, value, x, y, w, h, normalColor) {

@@ -14,6 +14,7 @@ const GameState = Object.freeze({
   PLAYING: "PLAYING",
   PAUSED: "PAUSED",
   GAME_OVER: "GAME_OVER",
+  LEVEL_COMPLETE: "LEVEL_COMPLETE",
   INSTRUCTIONS: "INSTRUCTIONS",
   LEVEL_SELECT: "LEVEL_SELECT",
 });
@@ -98,6 +99,18 @@ const LEVEL_NAMES = {
   3: "Caldera Core",
 };
 
+const LEVEL_TARGETS = {
+  1: 45,
+  2: 55,
+  3: 65,
+};
+
+const LEVEL_TIME_LIMIT = 90; // seconds
+
+let totalClaimableCells = 0;
+let claimedCellsCount = 1;
+let feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
+
 const LEVEL_VENTS = {
   1: [
     { x: 240, y: 260, radius: 22, phase: 0.0, speed: 1.4 },
@@ -170,6 +183,14 @@ function initGrid() {
   }
 
   tracePath = [];
+  totalClaimableCells = 0;
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if (!gridCells[r][c].isVent) {
+        totalClaimableCells++;
+      }
+    }
+  }
 
   // Place player at starting cell (0, 0) and claim it
   player.col = 0;
@@ -184,6 +205,41 @@ function initGrid() {
   player.isMoving = false;
   player.bumpTimer = 0;
   gridCells[0][0].claimed = true;
+  claimedCellsCount = 1;
+  feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
+}
+
+function getClaimedAreaPercent() {
+  if (totalClaimableCells === 0) return 0;
+  return (claimedCellsCount / totalClaimableCells) * 100;
+}
+
+function updateAreaMetrics(newlyClaimed) {
+  let count = 0;
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if (gridCells[r][c].claimed) count++;
+    }
+  }
+  claimedCellsCount = count;
+
+  const targetPercent = LEVEL_TARGETS[selectedLevel] || 50;
+  const currentPercent = getClaimedAreaPercent();
+
+  if (currentPercent >= targetPercent) {
+    feedbackBanner = {
+      text: `Target Reached! (${currentPercent.toFixed(1)}%)`,
+      color: "#3fb950",
+      timer: 2.5,
+    };
+    setState(GameState.LEVEL_COMPLETE);
+  } else if (newlyClaimed > 0) {
+    feedbackBanner = {
+      text: `+${newlyClaimed} cells enclosed (${currentPercent.toFixed(1)}%)`,
+      color: "#58a6ff",
+      timer: 1.8,
+    };
+  }
 }
 
 function triggerBump(dCol, dRow) {
@@ -234,14 +290,18 @@ function completeBoundaryLoop() {
   }
 
   // Any unvisited, non-vent cell is enclosed inside the loop -> claim it
+  let newlyClaimed = tracePath.length;
   for (let r = 0; r < GRID_ROWS; r++) {
     for (let c = 0; c < GRID_COLS; c++) {
       const cell = gridCells[r][c];
       if (!visited[r][c] && !cell.claimed && !cell.isVent) {
         cell.claimed = true;
+        newlyClaimed++;
       }
     }
   }
+
+  updateAreaMetrics(newlyClaimed);
 }
 
 function movePlayer(dCol, dRow) {
@@ -388,6 +448,14 @@ window.addEventListener("keydown", (event) => {
       event.preventDefault();
       startGame();
     }
+  } else if (currentState === GameState.LEVEL_COMPLETE) {
+    if (key === "enter" || key === " ") {
+      event.preventDefault();
+      selectedLevel = selectedLevel < 3 ? selectedLevel + 1 : 1;
+      startGame();
+    } else if (key === "escape") {
+      setState(GameState.MENU);
+    }
   }
 });
 
@@ -408,6 +476,13 @@ function update(dt) {
 
   if (currentState === GameState.PLAYING) {
     elapsedTime += dt;
+    if (feedbackBanner.timer > 0) {
+      feedbackBanner.timer = Math.max(0, feedbackBanner.timer - dt);
+    }
+    if (elapsedTime >= LEVEL_TIME_LIMIT) {
+      setState(GameState.GAME_OVER);
+      return;
+    }
 
     // Smoothly interpolate player position toward target grid cell
     const dx = player.targetX - player.x;
@@ -1166,13 +1241,44 @@ function renderBasinEnvironment() {
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillStyle = "#ff9b42";
-  ctx.font = "bold 20px system-ui, sans-serif";
-  ctx.fillText(`Level ${selectedLevel}: ${LEVEL_NAMES[selectedLevel] || "Basin"}`, 28, 34);
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.fillText(`Lv.${selectedLevel}: ${LEVEL_NAMES[selectedLevel] || "Basin"}`, 24, 24);
+
+  const areaPct = getClaimedAreaPercent();
+  const targetPct = LEVEL_TARGETS[selectedLevel] || 50;
+  const timeLeft = Math.max(0, LEVEL_TIME_LIMIT - elapsedTime);
+
+  ctx.fillStyle = areaPct >= targetPct ? "#3fb950" : "#79c0ff";
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.fillText(`Area: ${areaPct.toFixed(1)}% / ${targetPct}%  (${claimedCellsCount} cells)`, 24, 48);
+
+  // Progress bar
+  const barX = 330;
+  const barY = 26;
+  const barW = 180;
+  const barH = 14;
+  ctx.fillStyle = "#21262d";
+  ctx.fillRect(barX, barY, barW, barH);
+  const fillRatio = Math.min(1, areaPct / targetPct);
+  ctx.fillStyle = areaPct >= targetPct ? "#3fb950" : "#1f6feb";
+  ctx.fillRect(barX, barY, barW * fillRatio, barH);
+  ctx.strokeStyle = "#30363d";
+  ctx.strokeRect(barX, barY, barW, barH);
 
   ctx.textAlign = "right";
-  ctx.fillStyle = "#e6edf3";
+  ctx.fillStyle = timeLeft <= 15 ? "#f85149" : "#e6edf3";
   ctx.font = "16px system-ui, sans-serif";
-  ctx.fillText(`Time: ${elapsedTime.toFixed(1)}s  |  P / ESC: Pause`, GAME_WIDTH - 28, 34);
+  ctx.fillText(`Time Left: ${timeLeft.toFixed(1)}s  |  P: Pause`, GAME_WIDTH - 24, 34);
+
+  // Transient feedback banner
+  if (feedbackBanner.timer > 0) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = feedbackBanner.color;
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.fillText(feedbackBanner.text, GAME_WIDTH / 2, 84);
+    ctx.restore();
+  }
 }
 
 function render() {
@@ -1210,21 +1316,50 @@ function render() {
     ctx.fillStyle = "#e6edf3";
     ctx.font = "18px system-ui, sans-serif";
     ctx.fillText("Press P or ESC to Resume", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
+  } else if (currentState === GameState.LEVEL_COMPLETE) {
+    ctx.fillStyle = "rgba(11, 19, 32, 0.78)";
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    const areaPct = getClaimedAreaPercent();
+    const targetPct = LEVEL_TARGETS[selectedLevel] || 50;
+
+    ctx.fillStyle = "#3fb950";
+    ctx.font = "bold 40px system-ui, sans-serif";
+    ctx.fillText("TERRITORY TARGET REACHED!", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 40);
+
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "20px system-ui, sans-serif";
+    ctx.fillText(
+      `Enclosed Area: ${areaPct.toFixed(1)}% (Target: ${targetPct}%) in ${elapsedTime.toFixed(1)}s`,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 6
+    );
+
+    ctx.fillStyle = "#9ecbff";
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillText("Press ENTER / SPACE for Next Level  |  ESC: Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 48);
   } else if (currentState === GameState.GAME_OVER) {
     ctx.fillStyle = "rgba(11, 19, 32, 0.78)";
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
+    const areaPct = getClaimedAreaPercent();
+    const targetPct = LEVEL_TARGETS[selectedLevel] || 50;
+
     ctx.fillStyle = "#f85149";
     ctx.font = "bold 40px system-ui, sans-serif";
-    ctx.fillText("GAME OVER", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 30);
+    ctx.fillText("TIME EXPIRED — GAME OVER", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 40);
 
     ctx.fillStyle = "#e6edf3";
-    ctx.font = "18px system-ui, sans-serif";
+    ctx.font = "20px system-ui, sans-serif";
     ctx.fillText(
-      `Survived: ${elapsedTime.toFixed(1)}s  |  Press ENTER, SPACE, or R to Restart`,
+      `Enclosed Area: ${areaPct.toFixed(1)}% / Target: ${targetPct}%`,
       GAME_WIDTH / 2,
-      GAME_HEIGHT / 2 + 20
+      GAME_HEIGHT / 2 + 6
     );
+
+    ctx.fillStyle = "#9ecbff";
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillText("Press ENTER, SPACE, or R to Retry", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 48);
   }
 }
 

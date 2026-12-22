@@ -21,6 +21,7 @@ const GameState = Object.freeze({
 
 let currentState = GameState.MENU;
 let selectedLevel = 1;
+let unlockedLevel = 1;
 let lastTimestamp = 0;
 let elapsedTime = 0;
 let animTime = 0;
@@ -261,6 +262,9 @@ function updateAreaMetrics(newlyClaimed) {
   const currentPercent = getClaimedAreaPercent();
 
   if (currentPercent >= targetPercent) {
+    if (selectedLevel >= unlockedLevel && unlockedLevel < 3) {
+      unlockedLevel = selectedLevel + 1;
+    }
     feedbackBanner = {
       text: `Target Reached! (${currentPercent.toFixed(1)}%)`,
       color: "#3fb950",
@@ -493,7 +497,9 @@ function isPointInRect(px, py, rect) {
 function getActiveButtons() {
   if (currentState === GameState.MENU) return menuButtons;
   if (currentState === GameState.INSTRUCTIONS) return [backButton];
-  if (currentState === GameState.LEVEL_SELECT) return [...levelButtons, backButton];
+  if (currentState === GameState.LEVEL_SELECT) {
+    return [...levelButtons.filter((b) => b.level <= unlockedLevel), backButton];
+  }
   return [];
 }
 
@@ -1224,7 +1230,26 @@ function renderLevelSelect() {
   ctx.restore();
 
   for (const btn of levelButtons) {
-    drawButton(btn, selectedLevel === btn.level);
+    const isLocked = btn.level > unlockedLevel;
+    if (isLocked) {
+      ctx.save();
+      drawRoundedRect(btn.x, btn.y, btn.w, btn.h, 10);
+      ctx.fillStyle = "rgba(22, 32, 46, 0.45)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#30363d";
+      ctx.stroke();
+      ctx.fillStyle = "#6e7681";
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 - 12);
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("LOCKED", btn.x + btn.w / 2, btn.y + btn.h / 2 + 14);
+      ctx.restore();
+    } else {
+      drawButton(btn, selectedLevel === btn.level);
+    }
   }
   drawButton(backButton);
 }
@@ -1651,27 +1676,42 @@ function render() {
     ctx.font = "18px system-ui, sans-serif";
     ctx.fillText("Press P or ESC to Resume", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
   } else if (currentState === GameState.LEVEL_COMPLETE) {
-    ctx.fillStyle = "rgba(11, 19, 32, 0.78)";
+    ctx.fillStyle = "rgba(11, 19, 32, 0.82)";
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
     const areaPct = getClaimedAreaPercent();
     const targetPct = LEVEL_TARGETS[selectedLevel] || 50;
+    const accuracy = Math.min(100, (areaPct / targetPct) * 100);
 
     ctx.fillStyle = "#3fb950";
     ctx.font = "bold 40px system-ui, sans-serif";
-    ctx.fillText("TERRITORY TARGET REACHED!", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 40);
+    ctx.fillText(`LEVEL ${selectedLevel} COMPLETED!`, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 60);
 
     ctx.fillStyle = "#e6edf3";
     ctx.font = "20px system-ui, sans-serif";
     ctx.fillText(
-      `Enclosed Area: ${areaPct.toFixed(1)}% (Target: ${targetPct}%) in ${elapsedTime.toFixed(1)}s`,
+      `Enclosed Area: ${areaPct.toFixed(1)}% / Target: ${targetPct}%`,
       GAME_WIDTH / 2,
-      GAME_HEIGHT / 2 + 6
+      GAME_HEIGHT / 2 - 12
     );
+
+    ctx.fillStyle = "#79c0ff";
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillText(
+      `Area Accuracy: ${accuracy.toFixed(1)}%  |  Time: ${elapsedTime.toFixed(1)}s`,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 22
+    );
+
+    if (selectedLevel < 3) {
+      ctx.fillStyle = "#ff9b42";
+      ctx.font = "bold 17px system-ui, sans-serif";
+      ctx.fillText(`Level ${selectedLevel + 1} Unlocked!`, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 56);
+    }
 
     ctx.fillStyle = "#9ecbff";
     ctx.font = "18px system-ui, sans-serif";
-    ctx.fillText("Press ENTER / SPACE for Next Level  |  ESC: Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 48);
+    ctx.fillText("Press ENTER / SPACE for Next Level  |  ESC: Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 96);
   } else if (currentState === GameState.GAME_OVER) {
     ctx.fillStyle = "rgba(11, 19, 32, 0.78)";
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);

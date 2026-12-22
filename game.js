@@ -1,3 +1,103 @@
+// Procedural Web Audio API sound effects & geothermal ambience
+let audioCtx = null;
+let ambienceStarted = false;
+
+function initAudio() {
+  if (!audioCtx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    audioCtx = new AudioContext();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+  if (!ambienceStarted && audioCtx) {
+    ambienceStarted = true;
+    // Subtle geothermal rumble using filtered noise
+    const bufferSize = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = data[i];
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 140;
+
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0.08;
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start();
+  }
+}
+
+function playTone(freq, duration, type = "sine", volume = 0.08, endFreq = null) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  if (endFreq) {
+    osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+  }
+  gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function playMoveSound() {
+  playTone(220, 0.045, "triangle", 0.05, 160);
+}
+
+function playDashSound() {
+  playTone(480, 0.16, "sawtooth", 0.07, 140);
+}
+
+function playEruptionSound() {
+  playTone(95, 0.35, "sawtooth", 0.06, 48);
+}
+
+function playLoopCompleteSound() {
+  playTone(440, 0.12, "sine", 0.08, 660);
+}
+
+function playLevelCompleteSound() {
+  playTone(523.25, 0.18, "sine", 0.09);
+  setTimeout(() => playTone(659.25, 0.18, "sine", 0.09), 110);
+  setTimeout(() => playTone(783.99, 0.28, "sine", 0.1), 220);
+}
+
+const burstParticles = [];
+
+function spawnBurst(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+    const speed = 45 + Math.random() * 85;
+    burstParticles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 2.5 + Math.random() * 3,
+      color,
+      life: 0,
+      maxLife: 0.45 + Math.random() * 0.3,
+    });
+  }
+}
 // Game screen & canvas configuration
 const GAME_WIDTH = 800;
 const GAME_HEIGHT = 600;
@@ -311,6 +411,8 @@ function updateAreaMetrics(newlyClaimed) {
     if (selectedLevel >= unlockedLevel && unlockedLevel < 3) {
       unlockedLevel = selectedLevel + 1;
     }
+    playLevelCompleteSound();
+    spawnBurst(player.x, player.y, "#3fb950", 24);
     feedbackBanner = {
       text: `All Objectives Complete! (${currentPercent.toFixed(1)}%)`,
       color: "#3fb950",
@@ -318,12 +420,16 @@ function updateAreaMetrics(newlyClaimed) {
     };
     setState(GameState.LEVEL_COMPLETE);
   } else if (currentPercent >= targetPercent && !allBeaconsCaptured) {
+    playLoopCompleteSound();
+    spawnBurst(player.x, player.y, "#d29922", 14);
     feedbackBanner = {
       text: "Area reached! Enclose remaining Survey Beacons!",
       color: "#d29922",
       timer: 2.0,
     };
   } else if (newlyClaimed > 0) {
+    playLoopCompleteSound();
+    spawnBurst(player.x, player.y, "#58a6ff", 14);
     feedbackBanner = {
       text: `+${newlyClaimed} cells enclosed (${currentPercent.toFixed(1)}%)`,
       color: "#58a6ff",
@@ -455,6 +561,7 @@ function movePlayer(dCol, dRow) {
   const worldPos = cellToWorld(nextCol, nextRow);
   player.targetX = worldPos.x;
   player.targetY = worldPos.y;
+  playMoveSound();
 
   if (targetCell.claimed) {
     if (tracePath.length > 0) {
@@ -529,6 +636,8 @@ function performDash() {
   batteries.tracer = Math.max(0, batteries.tracer - player.dashTracerCost);
   player.dashCooldownTimer = player.dashCooldown;
   player.isDashing = true;
+  playDashSound();
+  spawnBurst(player.x, player.y, "#79c0ff", 10);
   const worldPos = cellToWorld(player.col, player.row);
   player.targetX = worldPos.x;
   player.targetY = worldPos.y;
@@ -580,6 +689,7 @@ canvas.addEventListener("mousemove", (event) => {
 });
 
 canvas.addEventListener("click", (event) => {
+  initAudio();
   const pos = getCanvasCoords(event);
   const clicked = getActiveButtons().find((btn) => isPointInRect(pos.x, pos.y, btn));
   if (!clicked) return;
@@ -600,6 +710,7 @@ canvas.addEventListener("click", (event) => {
 
 // Keyboard input handling for state transitions
 window.addEventListener("keydown", (event) => {
+  initAudio();
   const key = event.key.toLowerCase();
 
   if (currentState === GameState.MENU) {
@@ -711,6 +822,16 @@ function update(dt) {
       }
     }
 
+    for (let i = burstParticles.length - 1; i >= 0; i--) {
+      const bp = burstParticles[i];
+      bp.x += bp.vx * dt;
+      bp.y += bp.vy * dt;
+      bp.life += dt;
+      if (bp.life >= bp.maxLife) {
+        burstParticles.splice(i, 1);
+      }
+    }
+
     if (player.bumpTimer > 0) {
       player.bumpTimer = Math.max(0, player.bumpTimer - dt);
     }
@@ -737,12 +858,16 @@ function update(dt) {
       const totalCycle = v.inactiveDur + v.warningDur + v.eruptDur;
       v.cycleTimer = (v.cycleTimer + dt) % totalCycle;
 
+      const prevState = v.state;
       if (v.cycleTimer < v.inactiveDur) {
         v.state = "INACTIVE";
       } else if (v.cycleTimer < v.inactiveDur + v.warningDur) {
         v.state = "WARNING";
       } else {
         v.state = "ERUPTING";
+        if (prevState !== "ERUPTING") {
+          playEruptionSound();
+        }
       }
 
       const spawnChance = v.state === "ERUPTING" ? 0.9 : v.state === "WARNING" ? 0.45 : 0.15;
@@ -872,6 +997,18 @@ function drawGeothermalBackground() {
     ctx.restore();
   }
 
+  // Burst particles (loop completion & dash sparks)
+  for (const bp of burstParticles) {
+    const alpha = 1 - bp.life / bp.maxLife;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bp.color;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -988,6 +1125,18 @@ function drawButton(btn, isSelected = false) {
     ctx.restore();
   }
 
+  // Burst particles (loop completion & dash sparks)
+  for (const bp of burstParticles) {
+    const alpha = 1 - bp.life / bp.maxLife;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bp.color;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -1089,6 +1238,18 @@ function renderMenu() {
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
     ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Burst particles (loop completion & dash sparks)
+  for (const bp of burstParticles) {
+    const alpha = 1 - bp.life / bp.maxLife;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bp.color;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1214,6 +1375,18 @@ function renderInstructions() {
     ctx.restore();
   }
 
+  // Burst particles (loop completion & dash sparks)
+  for (const bp of burstParticles) {
+    const alpha = 1 - bp.life / bp.maxLife;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bp.color;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Dash afterimage trail
   for (const t of dashTrail) {
     const alpha = (1 - t.life / t.maxLife) * 0.5;
@@ -1313,6 +1486,18 @@ function renderLevelSelect() {
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
     ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Burst particles (loop completion & dash sparks)
+  for (const bp of burstParticles) {
+    const alpha = 1 - bp.life / bp.maxLife;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bp.color;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1616,6 +1801,18 @@ function renderBasinEnvironment() {
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
     ctx.fillStyle = b.captured ? "#3fb950" : "#ff9b42";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Burst particles (loop completion & dash sparks)
+  for (const bp of burstParticles) {
+    const alpha = 1 - bp.life / bp.maxLife;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bp.color;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, bp.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

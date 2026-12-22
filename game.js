@@ -111,6 +111,18 @@ let totalClaimableCells = 0;
 let claimedCellsCount = 1;
 let feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
 
+// Two independent battery gauges
+const batteries = {
+  drive: 100,
+  tracer: 100,
+  driveMoveCost: 2.5,
+  tracerStepCost: 3.5,
+  tracerIdleDrain: 1.5,
+  driveRegenRate: 8,
+  tracerRegenRate: 10,
+  lowThreshold: 25,
+};
+
 const LEVEL_VENTS = {
   1: [
     { x: 240, y: 260, radius: 22, phase: 0.0, speed: 1.4 },
@@ -206,6 +218,8 @@ function initGrid() {
   player.bumpTimer = 0;
   gridCells[0][0].claimed = true;
   claimedCellsCount = 1;
+  batteries.drive = 100;
+  batteries.tracer = 100;
   feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
 }
 
@@ -329,6 +343,21 @@ function movePlayer(dCol, dRow) {
     return false;
   }
 
+  // Battery consumption checks
+  if (batteries.drive < batteries.driveMoveCost) {
+    triggerBump(dCol, dRow);
+    feedbackBanner = { text: "LOW DRIVE BATTERY!", color: "#f85149", timer: 1.2 };
+    return false;
+  }
+
+  if (!targetCell.claimed && batteries.tracer < batteries.tracerStepCost) {
+    triggerBump(dCol, dRow);
+    feedbackBanner = { text: "LOW TRACER BATTERY!", color: "#f85149", timer: 1.2 };
+    return false;
+  }
+
+  batteries.drive = Math.max(0, batteries.drive - batteries.driveMoveCost);
+
   player.col = nextCol;
   player.row = nextRow;
   const worldPos = cellToWorld(nextCol, nextRow);
@@ -340,6 +369,7 @@ function movePlayer(dCol, dRow) {
       completeBoundaryLoop();
     }
   } else {
+    batteries.tracer = Math.max(0, batteries.tracer - batteries.tracerStepCost);
     targetCell.inTrace = true;
     tracePath.push({ col: nextCol, row: nextRow });
   }
@@ -502,6 +532,16 @@ function update(dt) {
 
     if (player.bumpTimer > 0) {
       player.bumpTimer = Math.max(0, player.bumpTimer - dt);
+    }
+
+    // Battery regeneration & passive tracer drain
+    if (!player.isMoving) {
+      batteries.drive = Math.min(100, batteries.drive + batteries.driveRegenRate * dt);
+    }
+    if (tracePath.length === 0) {
+      batteries.tracer = Math.min(100, batteries.tracer + batteries.tracerRegenRate * dt);
+    } else {
+      batteries.tracer = Math.max(0, batteries.tracer - batteries.tracerIdleDrain * dt);
     }
 
     // Emit steam puffs from active level vents
@@ -1279,6 +1319,45 @@ function renderBasinEnvironment() {
     ctx.fillText(feedbackBanner.text, GAME_WIDTH / 2, 84);
     ctx.restore();
   }
+
+  // Bottom HUD: Two independent battery gauges
+  drawBatteryGauge("DRIVE", batteries.drive, 60, GAME_HEIGHT - 42, 220, 20, "#58a6ff");
+  drawBatteryGauge("TRACER", batteries.tracer, GAME_WIDTH - 280, GAME_HEIGHT - 42, 220, 20, "#ff9b42");
+}
+
+function drawBatteryGauge(label, value, x, y, w, h, normalColor) {
+  const isLow = value < batteries.lowThreshold;
+  const pulse = isLow ? 0.55 + 0.45 * Math.sin(animTime * 8) : 1;
+
+  ctx.save();
+  ctx.fillStyle = "#0d1117";
+  drawRoundedRect(x, y, w, h, 5);
+  ctx.fill();
+
+  ctx.fillStyle = isLow ? `rgba(248, 81, 73, ${pulse})` : normalColor;
+  const fillW = Math.max(0, ((w - 4) * value) / 100);
+  if (fillW > 0) {
+    drawRoundedRect(x + 2, y + 2, fillW, h - 4, 3);
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = isLow ? "#f85149" : "#30363d";
+  ctx.lineWidth = 1.5;
+  drawRoundedRect(x, y, w, h, 5);
+  ctx.stroke();
+
+  ctx.fillStyle = "#f0f6fc";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(`${label}: ${Math.round(value)}%`, x + 8, y + h / 2);
+
+  if (isLow) {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ffd1a8";
+    ctx.fillText("LOW!", x + w - 8, y + h / 2);
+  }
+  ctx.restore();
 }
 
 function render() {

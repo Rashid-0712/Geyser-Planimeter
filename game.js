@@ -113,7 +113,11 @@ const LEVEL_TARGETS = {
   3: 65,
 };
 
-const LEVEL_TIME_LIMIT = 90; // seconds
+const LEVEL_TIME_LIMITS = {
+  1: 90,
+  2: 75,
+  3: 65,
+};
 
 let totalClaimableCells = 0;
 let claimedCellsCount = 1;
@@ -137,9 +141,10 @@ const LEVEL_VENTS = {
     { x: 540, y: 380, radius: 24, phase: 1.8, speed: 1.1 },
   ],
   2: [
-    { x: 200, y: 220, radius: 20, phase: 0.4, speed: 1.6 },
-    { x: 400, y: 320, radius: 26, phase: 2.1, speed: 1.3 },
-    { x: 600, y: 420, radius: 22, phase: 3.7, speed: 1.5 },
+    { x: 200, y: 200, radius: 22, phase: 0.4, speed: 1.6 },
+    { x: 560, y: 200, radius: 22, phase: 1.7, speed: 1.5 },
+    { x: 240, y: 420, radius: 22, phase: 2.9, speed: 1.7 },
+    { x: 540, y: 410, radius: 24, phase: 4.1, speed: 1.6 },
   ],
   3: [
     { x: 180, y: 200, radius: 22, phase: 0.2, speed: 1.8 },
@@ -150,6 +155,23 @@ const LEVEL_VENTS = {
   ],
 };
 
+// Volcanic rock ridges creating separate territory zones & complex grid layouts
+const LEVEL_ROCKS = {
+  1: [],
+  2: [
+    { col: 8, row: 1 }, { col: 8, row: 2 }, { col: 8, row: 3 },
+    { col: 8, row: 7 }, { col: 8, row: 8 }, { col: 8, row: 9 },
+    { col: 3, row: 5 }, { col: 4, row: 5 },
+    { col: 12, row: 5 }, { col: 13, row: 5 },
+  ],
+  3: [
+    { col: 5, row: 1 }, { col: 5, row: 2 }, { col: 5, row: 3 },
+    { col: 11, row: 1 }, { col: 11, row: 2 }, { col: 11, row: 3 },
+    { col: 5, row: 7 }, { col: 5, row: 8 }, { col: 5, row: 9 },
+    { col: 11, row: 7 }, { col: 11, row: 8 }, { col: 11, row: 9 },
+    { col: 8, row: 4 }, { col: 8, row: 6 },
+  ],
+};
 // Steam puffs emitted by basin geyser vents
 const ventSteam = [];
 let activeVents = [];
@@ -178,14 +200,16 @@ function worldToCell(wx, wy) {
 
 function initGrid() {
   const vents = LEVEL_VENTS[selectedLevel] || LEVEL_VENTS[1];
+  const rocks = LEVEL_ROCKS[selectedLevel] || [];
   const isLevel1 = selectedLevel === 1;
+  const isLevel2 = selectedLevel === 2;
   activeVents = vents.map((v, idx) => ({
     ...v,
     state: "INACTIVE", // INACTIVE | WARNING | ERUPTING
-    cycleTimer: (idx * 2.5) % (isLevel1 ? 10.0 : 8.0),
-    inactiveDur: isLevel1 ? 6.5 : 4.0,
-    warningDur: isLevel1 ? 2.0 : 1.5,
-    eruptDur: isLevel1 ? 1.5 : 2.5,
+    cycleTimer: (idx * 2.3) % (isLevel1 ? 10.0 : isLevel2 ? 7.3 : 6.7),
+    inactiveDur: isLevel1 ? 6.5 : isLevel2 ? 3.4 : 2.8,
+    warningDur: isLevel1 ? 2.0 : isLevel2 ? 1.3 : 1.1,
+    eruptDur: isLevel1 ? 1.5 : isLevel2 ? 2.6 : 2.8,
   }));
   gridCells = [];
 
@@ -198,6 +222,7 @@ function initGrid() {
       const cy = y + BASIN.gridSize / 2;
 
       const isVent = vents.some((v) => Math.hypot(cx - v.x, cy - v.y) < v.radius + 10);
+      const isRock = rocks.some((r) => r.col === col && r.row === row);
       rowArr.push({
         col,
         row,
@@ -207,6 +232,7 @@ function initGrid() {
         claimed: false,
         inTrace: false,
         isVent,
+        isRock,
       });
     }
     gridCells.push(rowArr);
@@ -216,7 +242,7 @@ function initGrid() {
   totalClaimableCells = 0;
   for (let r = 0; r < GRID_ROWS; r++) {
     for (let c = 0; c < GRID_COLS; c++) {
-      if (!gridCells[r][c].isVent) {
+      if (!gridCells[r][c].isVent && !gridCells[r][c].isRock) {
         totalClaimableCells++;
       }
     }
@@ -327,12 +353,12 @@ function completeBoundaryLoop() {
     }
   }
 
-  // Any unvisited, non-vent cell is enclosed inside the loop -> claim it
+  // Any unvisited, non-vent, non-rock cell is enclosed inside the loop -> claim it
   let newlyClaimed = tracePath.length;
   for (let r = 0; r < GRID_ROWS; r++) {
     for (let c = 0; c < GRID_COLS; c++) {
       const cell = gridCells[r][c];
-      if (!visited[r][c] && !cell.claimed && !cell.isVent) {
+      if (!visited[r][c] && !cell.claimed && !cell.isVent && !cell.isRock) {
         cell.claimed = true;
         newlyClaimed++;
       }
@@ -362,8 +388,8 @@ function movePlayer(dCol, dRow) {
 
   const targetCell = gridCells[nextRow][nextCol];
 
-  // Collision detection: geyser vents & temporary steam obstacles
-  if (targetCell.isVent) {
+  // Collision detection: geyser vents, volcanic rocks & temporary steam obstacles
+  if (targetCell.isVent || targetCell.isRock) {
     triggerBump(dCol, dRow);
     return false;
   }
@@ -442,7 +468,7 @@ function performDash() {
 
     if (nextCol < 0 || nextCol >= GRID_COLS || nextRow < 0 || nextRow >= GRID_ROWS) break;
     const targetCell = gridCells[nextRow][nextCol];
-    if (targetCell.isVent || targetCell.inTrace || isSteamObstacle(nextCol, nextRow)) break;
+    if (targetCell.isVent || targetCell.isRock || targetCell.inTrace || isSteamObstacle(nextCol, nextRow)) break;
     if (!targetCell.claimed && batteries.tracer < batteries.tracerStepCost) break;
 
     player.col = nextCol;
@@ -612,7 +638,8 @@ function update(dt) {
     if (feedbackBanner.timer > 0) {
       feedbackBanner.timer = Math.max(0, feedbackBanner.timer - dt);
     }
-    if (elapsedTime >= LEVEL_TIME_LIMIT) {
+    const timeLimit = LEVEL_TIME_LIMITS[selectedLevel] || 90;
+    if (elapsedTime >= timeLimit) {
       setState(GameState.GAME_OVER);
       return;
     }
@@ -1293,7 +1320,13 @@ function renderBasinEnvironment() {
       const cell = gridCells[row]?.[col];
       if (!cell) continue;
 
-      if (cell.claimed) {
+      if (cell.isRock) {
+        ctx.fillStyle = "#2d333b";
+        ctx.fillRect(cell.x + 2, cell.y + 2, cell.size - 4, cell.size - 4);
+        ctx.strokeStyle = "#484f58";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cell.x + 3, cell.y + 3, cell.size - 6, cell.size - 6);
+      } else if (cell.claimed) {
         ctx.fillStyle = "rgba(63, 185, 80, 0.16)";
         ctx.fillRect(cell.x, cell.y, cell.size, cell.size);
       } else if (cell.inTrace) {
@@ -1553,7 +1586,8 @@ function renderBasinEnvironment() {
 
   const areaPct = getClaimedAreaPercent();
   const targetPct = LEVEL_TARGETS[selectedLevel] || 50;
-  const timeLeft = Math.max(0, LEVEL_TIME_LIMIT - elapsedTime);
+  const timeLimit = LEVEL_TIME_LIMITS[selectedLevel] || 90;
+  const timeLeft = Math.max(0, timeLimit - elapsedTime);
 
   ctx.fillStyle = areaPct >= targetPct ? "#3fb950" : "#79c0ff";
   ctx.font = "bold 15px system-ui, sans-serif";

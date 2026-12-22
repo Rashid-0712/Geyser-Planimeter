@@ -137,6 +137,9 @@ const menuButtons = [
 ];
 
 const backButton = { id: "back", label: "Back to Menu", x: GAME_WIDTH / 2 - 110, y: 500, w: 220, h: 46 };
+const retryButton = { id: "retry", label: "Retry Level", x: GAME_WIDTH / 2 - 190, y: 380, w: 170, h: 46 };
+const nextLevelButton = { id: "nextLevel", label: "Next Level", x: GAME_WIDTH / 2 - 190, y: 380, w: 170, h: 46 };
+const menuButton = { id: "menu", label: "Main Menu", x: GAME_WIDTH / 2 + 20, y: 380, w: 170, h: 46 };
 
 const levelButtons = [
   { id: "lvl1", level: 1, label: "1. Steam Vent", x: GAME_WIDTH / 2 - 260, y: 260, w: 160, h: 90 },
@@ -669,6 +672,8 @@ function getActiveButtons() {
   if (currentState === GameState.LEVEL_SELECT) {
     return [...levelButtons.filter((b) => b.level <= unlockedLevel), backButton];
   }
+  if (currentState === GameState.GAME_OVER) return [retryButton, menuButton];
+  if (currentState === GameState.LEVEL_COMPLETE) return [nextLevelButton, menuButton];
   return [];
 }
 
@@ -700,8 +705,13 @@ canvas.addEventListener("click", (event) => {
     setState(GameState.INSTRUCTIONS);
   } else if (clicked.id === "levelSelect") {
     setState(GameState.LEVEL_SELECT);
-  } else if (clicked.id === "back") {
+  } else if (clicked.id === "back" || clicked.id === "menu") {
     setState(GameState.MENU);
+  } else if (clicked.id === "retry") {
+    startGame();
+  } else if (clicked.id === "nextLevel") {
+    selectedLevel = selectedLevel < 3 ? selectedLevel + 1 : 1;
+    startGame();
   } else if (clicked.level !== undefined) {
     selectedLevel = clicked.level;
     startGame();
@@ -2106,8 +2116,11 @@ function render() {
     }
 
     ctx.fillStyle = "#9ecbff";
-    ctx.font = "18px system-ui, sans-serif";
-    ctx.fillText("Press ENTER / SPACE for Next Level  |  ESC: Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 96);
+    ctx.font = "15px system-ui, sans-serif";
+    ctx.fillText("Press ENTER / SPACE for Next Level  |  ESC: Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 150);
+
+    drawButton(nextLevelButton);
+    drawButton(menuButton);
   } else if (currentState === GameState.GAME_OVER) {
     ctx.fillStyle = "rgba(11, 19, 32, 0.78)";
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
@@ -2128,8 +2141,11 @@ function render() {
     );
 
     ctx.fillStyle = "#9ecbff";
-    ctx.font = "18px system-ui, sans-serif";
-    ctx.fillText("Press ENTER, SPACE, or R to Retry", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 48);
+    ctx.font = "15px system-ui, sans-serif";
+    ctx.fillText("Press ENTER, SPACE, or R to Retry", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 150);
+
+    drawButton(retryButton);
+    drawButton(menuButton);
   }
 }
 

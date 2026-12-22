@@ -91,9 +91,10 @@ const player = {
   wheelRotation: 0,
   isMoving: false,
   isDashing: false,
-  dashCooldown: 1.5,
+  dashCooldown: 2.4,
   dashCooldownTimer: 0,
-  dashDriveCost: 15,
+  dashDriveCost: 25,
+  dashTracerCost: 10,
   bumpTimer: 0,
   bumpDx: 0,
   bumpDy: 0,
@@ -135,11 +136,11 @@ let feedbackBanner = { text: "", color: "#3fb950", timer: 0 };
 const batteries = {
   drive: 100,
   tracer: 100,
-  driveMoveCost: 2.5,
-  tracerStepCost: 3.5,
-  tracerIdleDrain: 1.5,
-  driveRegenRate: 8,
-  tracerRegenRate: 10,
+  driveMoveCost: 3.0,
+  tracerStepCost: 4.0,
+  tracerIdleDrain: 2.0,
+  driveRegenRate: 5.5,
+  tracerRegenRate: 7.5,
   lowThreshold: 25,
 };
 
@@ -480,6 +481,11 @@ function performDash() {
     return false;
   }
 
+  if (batteries.tracer < player.dashTracerCost) {
+    feedbackBanner = { text: "LOW TRACER FOR DASH!", color: "#f85149", timer: 1.0 };
+    return false;
+  }
+
   const dCol = Math.round(Math.cos(player.angle));
   const dRow = Math.round(Math.sin(player.angle));
   if (dCol === 0 && dRow === 0) return false;
@@ -518,6 +524,7 @@ function performDash() {
   }
 
   batteries.drive = Math.max(0, batteries.drive - player.dashDriveCost);
+  batteries.tracer = Math.max(0, batteries.tracer - player.dashTracerCost);
   player.dashCooldownTimer = player.dashCooldown;
   player.isDashing = true;
   const worldPos = cellToWorld(player.col, player.row);

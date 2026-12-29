@@ -774,6 +774,7 @@
           isPrecision: Boolean(input && input.precision),
           isTracing: this.tracker.isTracing,
           inPool: this.player.inPool,
+          inSteam: this.player.inSteamWarning,
         });
 
         this.grid.tracingActive = this.tracker.isTracing;

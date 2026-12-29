@@ -19,6 +19,9 @@
       this.drive = this._createCell("drive");
       this.trace = this._createCell("trace");
 
+      this.dashChain = 0;
+      this.dashRestTimer = 0;
+
       this.onLowWarning = null; // callback(cellName, level)
       this.onDepleted = null; // callback(cellName)
     }
@@ -40,6 +43,14 @@
     reset() {
       this.drive = this._createCell("drive");
       this.trace = this._createCell("trace");
+      this.dashChain = 0;
+      this.dashRestTimer = 0;
+    }
+
+    getDashCost() {
+      const base = this.cfg.DASH_COST || 26;
+      const step = this.cfg.DASH_FATIGUE_STEP || 6;
+      return Math.min(50, base + this.dashChain * step);
     }
 
     consumeTraceStep() {
@@ -58,16 +69,17 @@
     }
 
     canDash() {
-      const cost = this.cfg.DASH_COST || 18;
-      return this.drive.level >= cost;
+      return this.drive.level >= this.getDashCost();
     }
 
     consumeDash() {
-      const cost = this.cfg.DASH_COST || 18;
+      const cost = this.getDashCost();
       if (this.drive.level < cost) {
         return false;
       }
       this.drive.level = Math.max(0, this.drive.level - cost);
+      this.dashChain = Math.min(4, this.dashChain + 1);
+      this.dashRestTimer = 0;
       this._updateFlags(this.drive);
       return true;
     }
@@ -78,20 +90,33 @@
       const isPrecision = Boolean(s.isPrecision);
       const isTracing = Boolean(s.isTracing);
       const inPool = Boolean(s.inPool);
+      const inSteam = Boolean(s.inSteam);
+
+      // Reset dash fatigue after resting briefly between dashes
+      if (this.dashChain > 0) {
+        this.dashRestTimer += dt;
+        if (this.dashRestTimer >= 3.2) {
+          this.dashChain = 0;
+          this.dashRestTimer = 0;
+        }
+      }
 
       // 1. Drive Battery (Mobility)
       if (isMoving) {
-        let rate = this.cfg.DRIVE_DRAIN_PER_SEC || 9.5;
+        let rate = this.cfg.DRIVE_DRAIN_PER_SEC || 12.0;
         if (isPrecision) {
-          rate *= this.cfg.PRECISION_DRAIN_MULT || 1.35;
+          rate *= this.cfg.PRECISION_DRAIN_MULT || 1.4;
+        }
+        if (inSteam) {
+          rate *= this.cfg.THERMAL_LOAD_MULT || 1.35;
         }
         this.drive.level = Math.max(0, this.drive.level - rate * dt);
         this.drive.draining = true;
         this.drive.regenerating = false;
       } else {
-        let regen = this.cfg.DRIVE_REGEN_PER_SEC || 14.0;
+        let regen = this.cfg.DRIVE_REGEN_PER_SEC || 10.5;
         if (inPool) {
-          regen *= this.cfg.POOL_REGEN_BONUS || 1.25;
+          regen *= this.cfg.POOL_REGEN_BONUS || 1.3;
         }
         const prev = this.drive.level;
         this.drive.level = Math.min(this.max, this.drive.level + regen * dt);

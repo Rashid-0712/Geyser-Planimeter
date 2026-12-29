@@ -56,14 +56,16 @@
       MAX: 100,
       LOW_THRESHOLD: 25,
       CRITICAL_THRESHOLD: 10,
-      DRIVE_DRAIN_PER_SEC: 9.5, // %/s while moving the rig
-      PRECISION_DRAIN_MULT: 1.35, // extra load while holding Shift
-      DRIVE_REGEN_PER_SEC: 14.0, // %/s while parked/idle
-      POOL_REGEN_BONUS: 1.25, // bonus recharge inside warm mineral pools
-      TRACE_DRAIN_PER_SEC: 11.5, // %/s while boundary tracing is active
-      TRACE_DRAIN_PER_CELL: 1.5, // % cost per newly traced cell
-      TRACE_REGEN_PER_SEC: 16.0, // %/s while not tracing
-      DASH_COST: 18, // % DRIVE battery consumed per high-speed dash
+      DRIVE_DRAIN_PER_SEC: 12.0, // %/s while moving the rig
+      PRECISION_DRAIN_MULT: 1.4, // extra load while holding Shift
+      THERMAL_LOAD_MULT: 1.35, // extra drain inside erupting steam zones
+      DRIVE_REGEN_PER_SEC: 10.5, // %/s while parked/idle
+      POOL_REGEN_BONUS: 1.3, // bonus recharge inside warm mineral pools
+      TRACE_DRAIN_PER_SEC: 12.5, // %/s while boundary tracing is active
+      TRACE_DRAIN_PER_CELL: 1.8, // % cost per newly traced cell
+      TRACE_REGEN_PER_SEC: 14.0, // %/s while not tracing
+      DASH_COST: 26, // % DRIVE battery consumed per high-speed dash
+      DASH_FATIGUE_STEP: 6, // extra % cost for rapid chained dashes
     }),
 
     // Player planimeter rig physics & geometry
@@ -73,7 +75,7 @@
       PRECISION_SPEED: 110, // px/s while holding Shift
       DASH_SPEED: 620, // px/s during high-speed dash
       DASH_DURATION: 0.22, // seconds
-      DASH_COOLDOWN: 1.15, // seconds before next dash
+      DASH_COOLDOWN: 1.55, // seconds before next dash
       ACCEL: 1350, // px/s²
       DRAG: 10.5, // damping rate when coasting
       POOL_SPEED_FACTOR: 0.68, // viscous slow inside mineral pools

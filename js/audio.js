@@ -12,6 +12,8 @@
       this.ctx = null;
       this.muted = false;
       this.unlocked = false;
+      this.ambienceGain = null;
+      this.ambienceStarted = false;
     }
 
     unlock() {
@@ -30,13 +32,56 @@
           this.ctx.resume().catch(() => {});
         }
         this.unlocked = true;
+        this._startAmbience();
       } catch (_) {
         this.ctx = null;
       }
     }
 
+    _startAmbience() {
+      if (this.ambienceStarted || !this.ctx) return;
+      try {
+        const len = this.ctx.sampleRate * 2;
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.02 * white) / 1.02;
+          data[i] = last * 2.2;
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 180;
+
+        const gain = this.ctx.createGain();
+        gain.gain.value = this.muted ? 0 : 0.045;
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start();
+
+        this.ambienceGain = gain;
+        this.ambienceStarted = true;
+      } catch (_) {
+        // Ignore ambience errors on restricted browsers
+      }
+    }
+
     toggleMute() {
       this.muted = !this.muted;
+      if (this.ambienceGain && this.ctx) {
+        this.ambienceGain.gain.setTargetAtTime(
+          this.muted ? 0 : 0.045,
+          this.ctx.currentTime,
+          0.08
+        );
+      }
       if (!this.muted) {
         this.unlock();
         this.playClick();

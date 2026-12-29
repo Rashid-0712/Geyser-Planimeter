@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Geyser Planimeter — Phase 1 project shell with HTML5 Canvas, responsive dimensions, main game loop, and basic game states." />
+  <title>Geyser Planimeter</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main id="viewport" class="viewport" aria-label="Geyser Planimeter game viewport">
+    <div id="game-container" class="game-container">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="Geyser Planimeter Canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <!-- Minimal HUD shown during active play -->
+      <div id="hud-layer" class="hud-layer hidden" aria-live="polite">
+        <div class="hud-group hud-left">
+          <span class="hud-chip">
+            <span class="hud-label">STATE</span>
+            <span id="hud-state" class="hud-value">PLAYING</span>
+          </span>
+          <span class="hud-chip">
+            <span class="hud-label">TIME</span>
+            <span id="hud-time" class="hud-value">00:00.0</span>
+          </span>
+        </div>
+        <div class="hud-group hud-right">
+          <button id="btn-pause" class="btn btn-icon" type="button" title="Pause (P / Esc)" aria-label="Pause game">
+            II
+          </button>
+          <button id="btn-end-preview" class="btn btn-subtle" type="button" title="Preview Game Over state (G)">
+            End Run
+          </button>
+        </div>
+      </div>
+
+      <!-- Optional debug readout (toggle with F3) -->
+      <aside id="debug-overlay" class="debug-overlay hidden" aria-hidden="true">
+        <div><span class="dbg-k">STATE</span> <span id="dbg-state">BOOT</span></div>
+        <div><span class="dbg-k">FPS</span> <span id="dbg-fps">0</span></div>
+        <div><span class="dbg-k">DT</span> <span id="dbg-dt">0.0 ms</span></div>
+        <div><span class="dbg-k">RES</span> <span id="dbg-res">1280 × 720</span></div>
+        <div><span class="dbg-k">DPR</span> <span id="dbg-dpr">1.00</span></div>
+      </aside>
+
+      <!-- Menu / Title Screen -->
+      <section id="overlay-menu" class="overlay hidden" role="dialog" aria-labelledby="title-heading">
+        <div class="panel panel-title">
+          <p class="eyebrow">PHASE 1 · PROJECT SHELL</p>
+          <h1 id="title-heading" class="game-title">Geyser Planimeter</h1>
+          <p class="subtitle">HTML5 Canvas initialized · 1280 × 720 logical stage · State machine ready</p>
+          <div class="actions">
+            <button id="btn-start" class="btn btn-primary" type="button">Start</button>
+          </div>
+          <p class="hint">
+            <kbd>Enter</kbd> / <kbd>Space</kbd> Start &nbsp;·&nbsp;
+            <kbd>P</kbd> / <kbd>Esc</kbd> Pause &nbsp;·&nbsp;
+            <kbd>F3</kbd> Diagnostics
+          </p>
+        </div>
+      </section>
+
+      <!-- Pause Screen -->
+      <section id="overlay-paused" class="overlay hidden" role="dialog" aria-labelledby="pause-heading">
+        <div class="panel">
+          <p class="eyebrow">SIMULATION HALTED</p>
+          <h2 id="pause-heading" class="panel-heading">Paused</h2>
+          <div class="actions actions-stack">
+            <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+            <button id="btn-restart-pause" class="btn btn-secondary" type="button">Restart</button>
+            <button id="btn-menu-pause" class="btn btn-subtle" type="button">Title Menu</button>
+          </div>
+          <p class="hint"><kbd>P</kbd> / <kbd>Esc</kbd> Resume &nbsp;·&nbsp; <kbd>R</kbd> Restart</p>
+        </div>
+      </section>
+
+      <!-- Game Over Screen -->
+      <section id="overlay-gameover" class="overlay hidden" role="dialog" aria-labelledby="gameover-heading">
+        <div class="panel">
+          <p class="eyebrow">RUN COMPLETE</p>
+          <h2 id="gameover-heading" class="panel-heading">Survey Ended</h2>
+          <div class="stat-row">
+            <span class="stat-label">Elapsed Time</span>
+            <span id="gameover-time" class="stat-value">00:00.0</span>
+          </div>
+          <div class="actions actions-stack">
+            <button id="btn-restart-over" class="btn btn-primary" type="button">Play Again</button>
+            <button id="btn-menu-over" class="btn btn-subtle" type="button">Title Menu</button>
+          </div>
+          <p class="hint"><kbd>Enter</kbd> / <kbd>R</kbd> Play Again &nbsp;·&nbsp; <kbd>M</kbd> Menu</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/config.js" defer></script>
+  <script src="js/canvas.js" defer></script>
+  <script src="js/states.js" defer></script>
+  <script src="js/game.js" defer></script>
+  <script src="js/main.js" defer></script>
+</body>
+</html>

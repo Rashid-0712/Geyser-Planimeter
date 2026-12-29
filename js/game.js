@@ -41,6 +41,7 @@
         this.config.FIELD
       );
       this.sound = new GP.UISound();
+      this.tutorial = new GP.TutorialManager();
       this.keysHeld = new Set();
       this.isMouseDragging = false;
       this.dragMoved = false;
@@ -60,12 +61,14 @@
 
       this.environment.tracker.onStep = () => {
         this.sound.playStep();
+        this.tutorial.notifyEvent("trace");
       };
       this.environment.tracker.onInvalid = () => {
         this.sound.playInvalid();
         this.environment.shakeMag = Math.max(this.environment.shakeMag, 2.4);
       };
       this.environment.tracker.onLoopComplete = () => {
+        this.tutorial.notifyEvent("loop");
         const evalRes = this.environment.areaCalc.evaluateTotal(
           this.environment.tracker.completedLoops,
           this.selectedLevel
@@ -121,6 +124,9 @@
 
       this.debugVisible = this.config.DEBUG.DEFAULT_VISIBLE;
 
+      this.tutorial.onUpdate = (snap) => this._syncTutorialBanner(snap);
+      this.tutorial.onStepComplete = () => this.sound.playConfirm();
+
       // State machine
       this.stateManager = new GP.StateManager((next) => this._syncOverlays(next));
       this._registerStates();
@@ -144,6 +150,11 @@
         battTraceChip: document.getElementById("batt-trace-chip"),
         battTraceFill: document.getElementById("batt-trace-fill"),
         battTracePct: document.getElementById("batt-trace-pct"),
+
+        tutorialBanner: document.getElementById("tutorial-banner"),
+        tutorialTitle: document.getElementById("tutorial-title"),
+        tutorialText: document.getElementById("tutorial-text"),
+        btnSkipTutorial: document.getElementById("btn-skip-tutorial"),
 
         debugOverlay: document.getElementById("debug-overlay"),
         dbgState: document.getElementById("dbg-state"),
@@ -227,13 +238,20 @@
           if (prev !== S.PAUSED) {
             this.runTime = 0;
             this.environment.loadLevel(this.selectedLevel);
+            this.tutorial.startForLevel(this.selectedLevel);
           }
           this._updateHud();
         },
         update: (dt) => {
           this.ambientTime += dt;
           this.runTime += dt;
-          this.environment.update(dt, this._getMoveInput());
+          const inp = this._getMoveInput();
+          if (inp.up || inp.down || inp.left || inp.right) {
+            if (this.environment.player.wheelDistanceMeters >= 1.2) {
+              this.tutorial.notifyEvent("move");
+            }
+          }
+          this.environment.update(dt, inp);
           this._updateHud();
         },
         render: (ctx) => {
@@ -522,6 +540,10 @@
         this.sound.unlock();
         this.startGame();
       });
+      this.dom.btnSkipTutorial.addEventListener("click", () => {
+        this.sound.playBack();
+        this.tutorial.skip();
+      });
       this.dom.btnLevels.addEventListener("click", () => {
         this.sound.unlock();
         this.sound.playClick();
@@ -802,9 +824,24 @@
         "hidden",
         stateName !== S.PLAYING && stateName !== S.PAUSED
       );
+      if (stateName !== S.PLAYING) {
+        this.dom.tutorialBanner.classList.add("hidden");
+      } else {
+        this._syncTutorialBanner(this.tutorial.getSnapshot());
+      }
 
       this._updateHud();
       this._updateDebugPanel();
+    }
+
+    _syncTutorialBanner(snap) {
+      if (!this.dom.tutorialBanner) return;
+      const show = snap && snap.visible && this.stateManager.is(this.STATES.PLAYING);
+      this.dom.tutorialBanner.classList.toggle("hidden", !show);
+      if (show && snap.step) {
+        this.dom.tutorialTitle.textContent = snap.step.title;
+        this.dom.tutorialText.textContent = snap.step.text;
+      }
     }
 
     _updateHud() {
@@ -861,6 +898,7 @@
       if (player.triggerDash(dx, dy)) {
         battery.consumeDash();
         this.sound.playDash();
+        this.tutorial.notifyEvent("dash");
         this.environment.shakeMag = Math.max(this.environment.shakeMag, 3.6);
       }
     }

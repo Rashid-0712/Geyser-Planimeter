@@ -54,6 +54,15 @@
         </div>
       </div>
 
+      <!-- Level 1 Guided Tutorial Banner -->
+      <aside id="tutorial-banner" class="tutorial-banner hidden" aria-live="polite">
+        <div class="tutorial-content">
+          <div id="tutorial-title" class="tutorial-title">1 / 4 · DRIVE THE RIG</div>
+          <div id="tutorial-text" class="tutorial-text">Use WASD or Arrow keys to steer the brass planimeter rig.</div>
+        </div>
+        <button id="btn-skip-tutorial" class="btn btn-subtle" type="button">Skip</button>
+      </aside>
+
       <!-- Optional debug readout (toggle with F3) -->
       <aside id="debug-overlay" class="debug-overlay hidden" aria-hidden="true">
         <div><span class="dbg-k">STATE</span> <span id="dbg-state">BOOT</span></div>
@@ -282,6 +291,7 @@
   <script src="js/tracker.js" defer></script>
   <script src="js/area.js" defer></script>
   <script src="js/battery.js" defer></script>
+  <script src="js/tutorial.js" defer></script>
   <script src="js/menu.js" defer></script>
   <script src="js/environment.js" defer></script>
   <script src="js/states.js" defer></script>

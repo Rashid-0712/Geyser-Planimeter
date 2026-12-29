@@ -256,8 +256,11 @@
         const pos = this.grid.cellToWorld(col, row);
         const idx = this.vents.length;
         const radius = 21 + rng() * 5;
-        const baseCycle = Math.max(5.0, 9.2 - (level.tempC - 80) * 0.025);
-        const cycle = baseCycle + (rng() - 0.5) * 1.6;
+        const isLevel1 = level.id === "basin-01";
+        const baseCycle = isLevel1
+          ? 12.0
+          : Math.max(5.0, 9.2 - (level.tempC - 80) * 0.025);
+        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.6);
 
         // Irregular organic sinter apron outline
         const apronPoints = [];

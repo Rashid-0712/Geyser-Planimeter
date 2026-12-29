@@ -134,6 +134,13 @@
         { x: F.LEFT + 150, y: F.BOTTOM - 82, rx: 56, ry: 30 },
         { x: F.RIGHT - 140, y: F.TOP + 88, rx: 62, ry: 32 },
       ];
+      // Add central pools on Level 2+ for more complex grid routing & zones
+      if (level.id === "basin-02" || level.vents >= 4) {
+        poolAnchors.push(
+          { x: (F.LEFT + F.RIGHT) * 0.5 - 110, y: (F.TOP + F.BOTTOM) * 0.5, rx: 58, ry: 34 },
+          { x: (F.LEFT + F.RIGHT) * 0.5 + 125, y: (F.TOP + F.BOTTOM) * 0.5 - 32, rx: 54, ry: 30 }
+        );
+      }
       for (let i = 0; i < poolAnchors.length; i++) {
         const a = poolAnchors[i];
         if (i === 2 && rng() < 0.35) continue;
@@ -257,10 +264,13 @@
         const idx = this.vents.length;
         const radius = 21 + rng() * 5;
         const isLevel1 = level.id === "basin-01";
+        const isLevel2 = level.id === "basin-02";
         const baseCycle = isLevel1
           ? 12.0
-          : Math.max(5.0, 9.2 - (level.tempC - 80) * 0.025);
-        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.6);
+          : isLevel2
+            ? 6.8
+            : Math.max(5.0, 9.2 - (level.tempC - 80) * 0.025);
+        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.4);
 
         // Irregular organic sinter apron outline
         const apronPoints = [];

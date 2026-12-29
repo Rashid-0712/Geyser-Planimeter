@@ -110,6 +110,9 @@
         } else if (evalRes.passed) {
           this.sound.playSuccess();
           this._completeCurrentLevel(evalRes);
+        } else if (evalRes.status === "OVER" && evalRes.deltaSqM > evalRes.toleranceSqM * 2) {
+          this.sound.playFailure();
+          this.endGame();
         } else {
           this.sound.playCapture();
         }

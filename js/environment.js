@@ -64,6 +64,9 @@
       this.hoveredVent = null;
       this.shakeMag = 0;
 
+      // Coordinate-based grid system (cells, highlights, territories, movement math)
+      this.grid = new GP.GridSystem(fieldConfig);
+
       // Offscreen static cache for smooth 60 fps rendering
       this.staticCanvas = document.createElement("canvas");
       this.staticCanvas.width = this.width;
@@ -84,6 +87,7 @@
       const rng = createRng(level.seed || 101);
       this._generateLandscape(rng, level);
       this._generateVents(rng, level);
+      this.grid.resetForLevel(level, this.vents, this.pools);
       this._generateWisps(rng);
       this._bakeStaticLayer(rng, level);
 
@@ -200,24 +204,24 @@
     _generateVents(rng, level) {
       const F = this.field;
       const count = Math.max(1, level.vents || 2);
-      const padX = 148;
-      const padY = 108;
-      const minSpacing = count >= 5 ? 195 : 225;
+      const minCol = 4;
+      const maxCol = F.COLS - 4;
+      const minRow = 2;
+      const maxRow = F.ROWS - 3;
+      const minSpacingCells = count >= 5 ? 5.2 : 6.0;
 
       this.vents = [];
 
-      // Distribute vents evenly with guaranteed clearance inside the survey grid
+      // Place vents on exact grid cell centers with guaranteed clearance
       let attempts = 0;
-      while (this.vents.length < count && attempts < 240) {
+      while (this.vents.length < count && attempts < 280) {
         attempts += 1;
-        const x = F.LEFT + padX + rng() * (F.RIGHT - F.LEFT - padX * 2);
-        const y = F.TOP + padY + rng() * (F.BOTTOM - F.TOP - padY * 2);
+        const col = minCol + Math.floor(rng() * (maxCol - minCol + 1));
+        const row = minRow + Math.floor(rng() * (maxRow - minRow + 1));
 
         let tooClose = false;
         for (const existing of this.vents) {
-          const dx = x - existing.x;
-          const dy = y - existing.y;
-          if (Math.hypot(dx, dy) < minSpacing) {
+          if (Math.hypot(col - existing.col, row - existing.row) < minSpacingCells) {
             tooClose = true;
             break;
           }
@@ -226,8 +230,9 @@
           continue;
         }
 
+        const pos = this.grid.cellToWorld(col, row);
         const idx = this.vents.length;
-        const radius = 26 + rng() * 11;
+        const radius = 21 + rng() * 5;
         const baseCycle = Math.max(5.0, 9.2 - (level.tempC - 80) * 0.025);
         const cycle = baseCycle + (rng() - 0.5) * 1.6;
 
@@ -236,14 +241,16 @@
         const nodes = 14;
         for (let n = 0; n < nodes; n++) {
           const a = (n / nodes) * Math.PI * 2;
-          const rad = radius * (1.85 + rng() * 0.48);
+          const rad = radius * (1.7 + rng() * 0.42);
           apronPoints.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad * 0.92 });
         }
 
         this.vents.push({
           id: `V-${idx + 1}`,
-          x,
-          y,
+          col,
+          row,
+          x: pos.x,
+          y: pos.y,
           radius,
           apronPoints,
           cycle,
@@ -254,36 +261,34 @@
           steamTimer: 0,
           bubbleTimer: 0,
           ringTimer: 0,
-          eruptSounded: false,
-          maxPlumeH: 130 + rng() * 55,
+          maxPlumeH: 125 + rng() * 50,
         });
       }
 
-      // Deterministic fallback placement if random packing ran short
+      // Deterministic grid-aligned fallback placement if random packing ran short
       while (this.vents.length < count) {
         const idx = this.vents.length;
         const cols = Math.ceil(Math.sqrt(count));
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
+        const cSlot = idx % cols;
+        const rSlot = Math.floor(idx / cols);
         const rows = Math.ceil(count / cols);
-        const x =
-          F.LEFT +
-          ((col + 1) / (cols + 1)) * (F.RIGHT - F.LEFT);
-        const y =
-          F.TOP +
-          ((row + 1) / (rows + 1)) * (F.BOTTOM - F.TOP);
+        const col = Math.round(minCol + ((cSlot + 0.5) / cols) * (maxCol - minCol));
+        const row = Math.round(minRow + ((rSlot + 0.5) / rows) * (maxRow - minRow));
+        const pos = this.grid.cellToWorld(col, row);
 
         const apronPoints = [];
         for (let n = 0; n < 14; n++) {
           const a = (n / 14) * Math.PI * 2;
-          const rad = 32 * (1.85 + Math.sin(n * 3) * 0.14);
+          const rad = 24 * (1.75 + Math.sin(n * 3) * 0.12);
           apronPoints.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad * 0.92 });
         }
         this.vents.push({
           id: `V-${idx + 1}`,
-          x,
-          y,
-          radius: 30,
+          col,
+          row,
+          x: pos.x,
+          y: pos.y,
+          radius: 23,
           apronPoints,
           cycle: 7.5,
           offset: idx * 2.1,
@@ -293,7 +298,7 @@
           steamTimer: 0,
           bubbleTimer: 0,
           ringTimer: 0,
-          maxPlumeH: 155,
+          maxPlumeH: 145,
         });
       }
     }
@@ -471,41 +476,11 @@
         ctx.restore();
       }
 
-      // 6. Precision cartographic coordinate grid inside the survey zone
-      const minor = F.GRID_MINOR;
-      const major = F.GRID_MAJOR;
-
-      ctx.beginPath();
-      ctx.strokeStyle = "rgba(182, 214, 224, 0.085)";
-      ctx.lineWidth = 1;
-      for (let x = F.LEFT; x <= F.RIGHT; x += minor) {
-        ctx.moveTo(x + 0.5, F.TOP);
-        ctx.lineTo(x + 0.5, F.BOTTOM);
-      }
-      for (let y = F.TOP; y <= F.BOTTOM; y += minor) {
-        ctx.moveTo(F.LEFT, y + 0.5);
-        ctx.lineTo(F.RIGHT, y + 0.5);
-      }
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.strokeStyle = "rgba(217, 160, 91, 0.16)";
-      ctx.lineWidth = 1;
-      for (let x = F.LEFT; x <= F.RIGHT; x += major) {
-        ctx.moveTo(x + 0.5, F.TOP);
-        ctx.lineTo(x + 0.5, F.BOTTOM);
-      }
-      for (let y = F.TOP; y <= F.BOTTOM; y += major) {
-        ctx.moveTo(F.LEFT, y + 0.5);
-        ctx.lineTo(F.RIGHT, y + 0.5);
-      }
-      ctx.stroke();
-
       // Inner vignette shadow around the sunken basin edge
-      ctx.strokeStyle = "rgba(4, 9, 14, 0.55)";
-      ctx.lineWidth = 16;
+      ctx.strokeStyle = "rgba(4, 9, 14, 0.52)";
+      ctx.lineWidth = 14;
       ctx.beginPath();
-      ctx.roundRect(F.LEFT, F.TOP, fw, fh, 14);
+      ctx.roundRect(F.LEFT, F.TOP, fw, fh, 6);
       ctx.stroke();
 
       ctx.restore();
@@ -586,42 +561,47 @@
       drawBracket(F.LEFT - 5, F.BOTTOM + 5, 1, -1);
       drawBracket(F.RIGHT + 5, F.BOTTOM + 5, -1, -1);
 
-      // Axis labels along bottom and left borders
-      ctx.font = '600 11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-      ctx.fillStyle = "rgba(217, 198, 168, 0.72)";
+      // Axis labels aligned to exact grid columns (A..X) and rows (1..12)
+      ctx.font = '600 9.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      let colIdx = 0;
-      for (let x = F.LEFT + major * 0.5; x < F.RIGHT; x += major) {
-        const label = String.fromCharCode(65 + colIdx);
-        ctx.fillText(label, x, F.BOTTOM + 20);
-        colIdx += 1;
+      for (let col = 0; col < F.COLS; col++) {
+        const x = F.LEFT + (col + 0.5) * F.CELL_SIZE;
+        ctx.fillStyle =
+          col % F.MAJOR_EVERY === 0
+            ? "rgba(240, 190, 122, 0.88)"
+            : "rgba(182, 214, 224, 0.45)";
+        ctx.fillText(String.fromCharCode(65 + col), x, F.BOTTOM + 14);
       }
 
-      let rowIdx = 1;
-      for (let y = F.TOP + major * 0.5; y < F.BOTTOM; y += major) {
-        ctx.fillText(String(rowIdx), F.LEFT - 20, y);
-        rowIdx += 1;
+      for (let row = 0; row < F.ROWS; row++) {
+        const y = F.TOP + (row + 0.5) * F.CELL_SIZE;
+        ctx.fillStyle =
+          row % F.MAJOR_EVERY === 0
+            ? "rgba(240, 190, 122, 0.88)"
+            : "rgba(182, 214, 224, 0.45)";
+        ctx.fillText(String(row + 1), F.LEFT - 17, y);
       }
 
       // Scale bar bottom-left
-      const sbX = F.LEFT + 14;
-      const sbY = F.BOTTOM + 22;
+      const sbX = F.LEFT;
+      const sbY = F.BOTTOM + 48;
       ctx.strokeStyle = "rgba(217, 160, 91, 0.72)";
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(sbX, sbY - 4);
       ctx.lineTo(sbX, sbY + 3);
-      ctx.lineTo(sbX + minor * 2, sbY + 3);
-      ctx.lineTo(sbX + minor * 2, sbY - 4);
+      ctx.lineTo(sbX + F.CELL_SIZE * 2, sbY + 3);
+      ctx.lineTo(sbX + F.CELL_SIZE * 2, sbY - 4);
       ctx.stroke();
       ctx.textAlign = "left";
+      ctx.font = '600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
       ctx.fillStyle = "rgba(182, 214, 224, 0.75)";
-      ctx.fillText(`${F.METERS_PER_CELL * 2} m`, sbX + minor * 2 + 8, sbY);
+      ctx.fillText(`${F.METERS_PER_CELL * 2} m`, sbX + F.CELL_SIZE * 2 + 8, sbY);
 
       // Subtle compass rose in bottom-right margin
-      this._drawCompassRose(ctx, F.RIGHT + 46, F.BOTTOM - 34, 24);
+      this._drawCompassRose(ctx, F.RIGHT + 54, F.BOTTOM - 30, 24);
       ctx.restore();
     }
 
@@ -671,10 +651,12 @@
         x <= this.field.RIGHT &&
         y >= this.field.TOP &&
         y <= this.field.BOTTOM;
+      return this.grid.setPointerWorld(x, y);
     }
 
     update(dt) {
       this.time += dt;
+      this.grid.update(dt);
       let peakActiveIntensity = 0;
 
       // Update drifting surface vapor wisps
@@ -862,35 +844,38 @@
         ctx.translate(sx, sy);
       }
 
-      // Layer 1: Baked static terrain, pools, grid, boulders & compass rose
+      // Layer 1: Baked static terrain, pools, boulders, axis labels & compass rose
       ctx.drawImage(this.staticCanvas, 0, 0);
 
       // Layer 2: Animated mineral pool ripples
       this._drawPoolShimmers(ctx);
 
-      // Layer 3: Expanding ground mist/pressure rings
+      // Layer 3: Coordinate-based grid cells, territory boundaries, highlights & marker
+      this.grid.renderBaseLayer(ctx, this.time);
+
+      // Layer 4: Expanding ground mist/pressure rings
       this._drawRings(ctx);
 
-      // Layer 4: Geyser vents (apron, heat pool, diegetic pressure gauge & label)
+      // Layer 5: Geyser vents (apron, heat pool, diegetic pressure gauge & label)
       this._drawVents(ctx);
 
-      // Layer 5: Simmering bubbles
+      // Layer 6: Simmering bubbles
       this._drawBubbles(ctx);
 
-      // Layer 6: Active geyser vertical plumes
+      // Layer 7: Active geyser vertical plumes
       this._drawPlumes(ctx);
 
-      // Layer 7: Billowing steam puffs & mineral droplets
+      // Layer 8: Billowing steam puffs & mineral droplets
       this._drawSteamPuffs(ctx);
       this._drawDroplets(ctx);
 
-      // Layer 8: Soft surface steam wisps drifting across the valley
+      // Layer 9: Soft surface steam wisps drifting across the valley
       this._drawWisps(ctx);
 
-      // Layer 9: Subtle brass survey reticle following the pointer
-      this._drawReticle(ctx);
+      // Layer 10: Crisp grid cell tooltip & area summary pill above steam
+      this.grid.renderOverlayLayer(ctx);
 
-      // Layer 10: Basin info strip bottom-center
+      // Layer 11: Basin info strip bottom-center
       this._drawFooterLabel(ctx);
 
       ctx.restore();
@@ -1161,73 +1146,16 @@
       ctx.restore();
     }
 
-    _drawReticle(ctx) {
-      if (!this.pointer.active) {
-        return;
-      }
-
-      const F = this.field;
-      const x = this.pointer.x;
-      const y = this.pointer.y;
-
-      ctx.save();
-      ctx.translate(x, y);
-
-      // Crisp brass surveyor crosshair
-      ctx.strokeStyle = "rgba(240, 190, 122, 0.72)";
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
-      ctx.moveTo(-20, 0);
-      ctx.lineTo(-6, 0);
-      ctx.moveTo(6, 0);
-      ctx.lineTo(20, 0);
-      ctx.moveTo(0, -20);
-      ctx.lineTo(0, -6);
-      ctx.moveTo(0, 6);
-      ctx.lineTo(0, 20);
-      ctx.stroke();
-
-      ctx.fillStyle = this.level.accent;
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Metric coordinate readout pill offset cleanly inside bounds
-      const mx = ((x - F.LEFT) / F.GRID_MINOR) * F.METERS_PER_CELL;
-      const my = ((y - F.TOP) / F.GRID_MINOR) * F.METERS_PER_CELL;
-      const label = `${mx.toFixed(1)}m, ${my.toFixed(1)}m`;
-
-      const offX = x > F.RIGHT - 130 ? -102 : 16;
-      const offY = y < F.TOP + 34 ? 22 : -18;
-
-      ctx.fillStyle = "rgba(10, 18, 25, 0.76)";
-      ctx.strokeStyle = "rgba(217, 160, 91, 0.35)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(offX, offY - 10, 86, 19, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = '600 10px ui-monospace, "Cascadia Mono", Consolas, monospace';
-      ctx.fillStyle = "rgba(241, 245, 246, 0.9)";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, offX + 43, offY);
-
-      ctx.restore();
-    }
-
     _drawFooterLabel(ctx) {
       const lvl = this.level;
       ctx.save();
-      ctx.font = '600 11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-      ctx.fillStyle = "rgba(182, 214, 224, 0.68)";
-      ctx.textAlign = "center";
+      ctx.font = '600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
+      ctx.fillStyle = "rgba(182, 214, 224, 0.58)";
+      ctx.textAlign = "right";
       ctx.fillText(
-        `BASIN ${lvl.code}: ${lvl.name.toUpperCase()}  ·  ${lvl.tempC}°C  ·  ${lvl.vents} VENTS  ·  TARGET ${lvl.targetArea}`,
-        this.width * 0.5,
-        this.height - 20
+        `BASIN ${lvl.code}: ${lvl.name.toUpperCase()} · ${lvl.tempC}°C · TARGET ${lvl.targetArea}`,
+        this.field.RIGHT,
+        this.field.BOTTOM + 48
       );
       ctx.restore();
     }

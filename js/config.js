@@ -50,15 +50,20 @@
       GAME_OVER: "GAME_OVER",
     }),
 
-    // Active survey field bounds within the 1280x720 logical canvas
+    // Active survey field bounds aligned to exact integer grid cells (24 x 12)
     FIELD: Object.freeze({
-      LEFT: 96,
-      TOP: 84,
-      RIGHT: 1184,
-      BOTTOM: 656,
-      GRID_MINOR: 40,
-      GRID_MAJOR: 160,
+      LEFT: 112,
+      TOP: 94,
+      RIGHT: 1168,
+      BOTTOM: 622,
+      COLS: 24,
+      ROWS: 12,
+      CELL_SIZE: 44,
+      MAJOR_EVERY: 4,
+      GRID_MINOR: 44,
+      GRID_MAJOR: 176,
       METERS_PER_CELL: 2,
+      MOVE_RANGE: 4,
     }),
 
     // Geothermal survey basins available from Level Selection

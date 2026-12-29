@@ -44,6 +44,7 @@
       <aside id="debug-overlay" class="debug-overlay hidden" aria-hidden="true">
         <div><span class="dbg-k">STATE</span> <span id="dbg-state">BOOT</span></div>
         <div><span class="dbg-k">LEVEL</span> <span id="dbg-level">basin-01</span></div>
+        <div><span class="dbg-k">CELL</span> <span id="dbg-cell">—</span></div>
         <div><span class="dbg-k">FPS</span> <span id="dbg-fps">0</span></div>
         <div><span class="dbg-k">DT</span> <span id="dbg-dt">0.0 ms</span></div>
         <div><span class="dbg-k">RES</span> <span id="dbg-res">1280 × 720</span></div>
@@ -166,12 +167,12 @@
             <div class="info-card">
               <h3 class="info-title">Controls</h3>
               <ul class="key-list">
-                <li><kbd>Mouse</kbd> <span>Aim &amp; trace thermal contours</span></li>
-                <li><kbd>Enter</kbd> / <kbd>Space</kbd> <span>Start selected basin</span></li>
-                <li><kbd>P</kbd> / <kbd>Esc</kbd> <span>Pause or go back</span></li>
-                <li><kbd>R</kbd> <span>Restart current run</span></li>
-                <li><kbd>M</kbd> <span>Return to main menu</span></li>
-                <li><kbd>F3</kbd> <span>Toggle FPS &amp; stage diagnostics</span></li>
+                <li><kbd>Mouse</kbd> <span>Inspect &amp; click reachable cells</span></li>
+                <li><kbd>WASD</kbd> / <kbd>Arrows</kbd> <span>Step surveyor marker on grid</span></li>
+                <li><kbd>Space</kbd> / <kbd>Shift+Click</kbd> <span>Claim / unclaim territory cell</span></li>
+                <li><kbd>G</kbd> <span>End run preview</span> · <kbd>V</kbd> <span>Toggle grid</span></li>
+                <li><kbd>P</kbd> / <kbd>Esc</kbd> <span>Pause or go back</span> · <kbd>R</kbd> <span>Restart</span></li>
+                <li><kbd>F3</kbd> <span>Toggle FPS &amp; cell diagnostics</span></li>
               </ul>
             </div>
             <div class="info-card">
@@ -261,6 +262,7 @@
   <script src="js/config.js" defer></script>
   <script src="js/audio.js" defer></script>
   <script src="js/canvas.js" defer></script>
+  <script src="js/grid.js" defer></script>
   <script src="js/menu.js" defer></script>
   <script src="js/environment.js" defer></script>
   <script src="js/states.js" defer></script>

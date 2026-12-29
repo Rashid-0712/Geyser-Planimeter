@@ -77,6 +77,7 @@
         debugOverlay: document.getElementById("debug-overlay"),
         dbgState: document.getElementById("dbg-state"),
         dbgLevel: document.getElementById("dbg-level"),
+        dbgCell: document.getElementById("dbg-cell"),
         dbgFps: document.getElementById("dbg-fps"),
         dbgDt: document.getElementById("dbg-dt"),
         dbgRes: document.getElementById("dbg-res"),
@@ -330,17 +331,35 @@
       window.addEventListener("pointerdown", unlockOnce, { once: true });
       window.addEventListener("keydown", unlockOnce, { once: true });
 
-      // Pointer parallax and ripple waves on menu scene, survey reticle in play
+      // Pointer parallax and ripple waves on menu scene, grid hover in play
       this.dom.container.addEventListener("pointermove", (event) => {
         const world = this.canvasManager.screenToWorld(event.clientX, event.clientY);
         this.menuScene.setPointerWorld(world.x, world.y);
-        this.environment.setPointerWorld(world.x, world.y);
+        const changed = this.environment.setPointerWorld(world.x, world.y);
+        if (changed && this.debugVisible && this.stateManager.is(S.PLAYING)) {
+          this._updateDebugPanel();
+        }
       });
 
       this.dom.container.addEventListener("pointerdown", (event) => {
+        const world = this.canvasManager.screenToWorld(event.clientX, event.clientY);
         if (this._isMenuFamily()) {
-          const world = this.canvasManager.screenToWorld(event.clientX, event.clientY);
           this.menuScene.addRipple(world.x, world.y);
+          return;
+        }
+        if (this.stateManager.is(S.PLAYING) && event.target === this.dom.canvas) {
+          this.sound.unlock();
+          const res = this.environment.grid.handleClickWorld(world.x, world.y, event.shiftKey);
+          if (res.action === "move" || res.action === "claim") {
+            this.sound.playClick();
+          } else if (res.action === "blocked") {
+            this.sound.playLocked();
+          } else if (res.action === "select") {
+            this.sound.playHover();
+          }
+          if (this.debugVisible) {
+            this._updateDebugPanel();
+          }
         }
       });
 
@@ -483,6 +502,28 @@
             event.preventDefault();
             this.sound.playBack();
             this.endGame();
+          } else if (key === "v") {
+            event.preventDefault();
+            this.environment.grid.toggleOverlay();
+            this.sound.playHover();
+          } else if (key === "arrowup" || key === "w") {
+            event.preventDefault();
+            this._stepMarker(0, -1);
+          } else if (key === "arrowdown" || key === "s") {
+            event.preventDefault();
+            this._stepMarker(0, 1);
+          } else if (key === "arrowleft" || key === "a") {
+            event.preventDefault();
+            this._stepMarker(-1, 0);
+          } else if (key === "arrowright" || key === "d") {
+            event.preventDefault();
+            this._stepMarker(1, 0);
+          } else if (key === " ") {
+            event.preventDefault();
+            const toggled = this.environment.grid.toggleClaimAtMarker();
+            if (toggled) {
+              this.sound.playClick();
+            }
           }
           return;
         }
@@ -617,10 +658,26 @@
     _updateDebugPanel() {
       this.dom.dbgState.textContent = this.stateManager.currentName || "—";
       this.dom.dbgLevel.textContent = this.selectedLevel ? this.selectedLevel.id : "—";
+      const gridStatus = this.environment.grid.getStatusSummary();
+      this.dom.dbgCell.textContent = this.stateManager.is(this.STATES.PLAYING)
+        ? `${gridStatus.hoveredId} / ${gridStatus.markerId}`
+        : "—";
       this.dom.dbgFps.textContent = String(this.currentFps);
       this.dom.dbgDt.textContent = `${(this.lastDt * 1000).toFixed(1)} ms`;
       this.dom.dbgRes.textContent = `${this.config.SCREEN.WIDTH} × ${this.config.SCREEN.HEIGHT}`;
       this.dom.dbgDpr.textContent = this.canvasManager.dpr.toFixed(2);
+    }
+
+    _stepMarker(dx, dy) {
+      const moved = this.environment.grid.stepMarker(dx, dy);
+      if (moved) {
+        this.sound.playHover();
+      } else {
+        this.sound.playLocked();
+      }
+      if (this.debugVisible) {
+        this._updateDebugPanel();
+      }
     }
 
     // Public navigation & state transition API

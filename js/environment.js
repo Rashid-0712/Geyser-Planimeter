@@ -59,7 +59,9 @@
       this.droplets = [];
       this.rings = [];
       this.steamObstacles = [];
+      this.beacons = [];
       this.onVentErupt = null; // callback(vent)
+      this.onBeaconActivate = null; // callback(beacon)
 
       // Pointer state in logical world coordinates
       this.pointer = { x: this.width * 0.5, y: this.height * 0.5, active: false };
@@ -106,6 +108,7 @@
       this.grid.tracingActive = false;
       this.tracker.reset();
       this.battery.reset();
+      this._generateBeacons(level);
       const startCell = this.grid.getCell(this.grid.marker.col, this.grid.marker.row);
       this.player.reset(
         startCell ? startCell.cx : this.field.LEFT + 66,
@@ -339,6 +342,50 @@
           maxPlumeH: 145,
         });
       }
+    }
+
+    _generateBeacons(level) {
+      this.beacons = [];
+      const required = level && level.beaconsRequired ? level.beaconsRequired : 0;
+      if (required <= 0) return;
+
+      // Spread beacons across distinct, accessible walkable cells
+      const spots = [
+        { col: 7, row: 2 },
+        { col: 16, row: 5 },
+        { col: 9, row: 9 },
+      ];
+      for (let i = 0; i < Math.min(required, spots.length); i++) {
+        let { col, row } = spots[i];
+        let cell = this.grid.getCell(col, row);
+        // If a vent sits right on the spot, nudge to nearest walkable neighbor
+        if (!cell || !cell.walkable) {
+          for (let d = 1; d <= 3; d++) {
+            const alt = this.grid.getCell(col + d, row) || this.grid.getCell(col, row + d);
+            if (alt && alt.walkable) {
+              cell = alt;
+              break;
+            }
+          }
+        }
+        if (cell) {
+          this.beacons.push({
+            id: `B-${i + 1}`,
+            col: cell.col,
+            row: cell.row,
+            x: cell.cx,
+            y: cell.cy,
+            activated: false,
+            pulse: i * 1.4,
+          });
+        }
+      }
+    }
+
+    getBeaconStatus() {
+      const total = this.beacons.length;
+      const active = this.beacons.filter((b) => b.activated).length;
+      return { active, total };
     }
 
     _generateWisps(rng) {
@@ -723,6 +770,23 @@
 
         this.grid.tracingActive = this.tracker.isTracing;
         this.tracker.update(dt);
+
+        // Activate accessible survey beacons when the rig passes near them
+        for (const b of this.beacons) {
+          if (b.activated) continue;
+          const dist = Math.hypot(this.player.x - b.x, this.player.y - b.y);
+          if (dist <= 30) {
+            b.activated = true;
+            this.tracker._showToast(
+              `BEACON ${b.id} ACTIVATED (${this.getBeaconStatus().active}/${this.beacons.length})`,
+              "success",
+              2.2
+            );
+            if (typeof this.onBeaconActivate === "function") {
+              this.onBeaconActivate(b);
+            }
+          }
+        }
       }
       let peakActiveIntensity = 0;
 
@@ -1005,6 +1069,9 @@
       // Layer 5: Geyser vents (apron, heat pool, diegetic pressure gauge & label)
       this._drawVents(ctx);
 
+      // Layer 5.5: Accessible survey beacons (Level 3+)
+      this._drawBeacons(ctx);
+
       // Layer 6: Simmering bubbles
       this._drawBubbles(ctx);
 
@@ -1070,6 +1137,53 @@
           : hexToRgba(this.level.accent, alpha);
         ctx.lineWidth = rg.warm ? 2.2 : 1.5;
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawBeacons(ctx) {
+      if (this.beacons.length === 0) return;
+      ctx.save();
+      for (const b of this.beacons) {
+        const pulse = 0.72 + Math.sin(this.time * 4 + b.pulse) * 0.28;
+        const r = b.activated ? 14 : 13;
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+
+        // Outer pulsing signal ring
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = b.activated
+          ? `rgba(108, 214, 206, ${(0.55 * pulse).toFixed(3)})`
+          : `rgba(240, 190, 122, ${(0.65 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Brass beacon core
+        ctx.fillStyle = b.activated ? "#183b3a" : "#262018";
+        ctx.strokeStyle = b.activated ? "#6cd6ce" : "#f0be7a";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner diamond indicator
+        ctx.fillStyle = b.activated ? "#6cd6ce" : "#e87a3d";
+        ctx.beginPath();
+        ctx.moveTo(0, -5);
+        ctx.lineTo(5, 0);
+        ctx.lineTo(0, 5);
+        ctx.lineTo(-5, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.font = '700 9.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
+        ctx.textAlign = "center";
+        ctx.fillStyle = b.activated ? "#6cd6ce" : "#f0be7a";
+        ctx.fillText(b.activated ? `${b.id} ✓` : b.id, 0, r + 14);
+        ctx.restore();
       }
       ctx.restore();
     }

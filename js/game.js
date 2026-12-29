@@ -62,6 +62,10 @@
       this.environment.onVentErupt = () => {
         this.sound.playEruption();
       };
+      this.environment.onBeaconActivate = () => {
+        this.sound.playConfirm();
+        this._checkLevelCompletion();
+      };
 
       this.environment.tracker.onStep = () => {
         this.sound.playStep();
@@ -85,7 +89,18 @@
           evalRes.loopCount < 2 &&
           evalRes.ventsCaptured < 1;
 
-        if (evalRes.passed && needsMultiLoop) {
+        // Level 3+ requires all accessible beacons activated as well
+        const beacons = this.environment.getBeaconStatus();
+        const needsBeacons = beacons.total > 0 && beacons.active < beacons.total;
+
+        if (evalRes.passed && needsBeacons) {
+          this.sound.playCapture();
+          this.environment.tracker._showToast(
+            `AREA MET! ACTIVATE BEACONS (${beacons.active}/${beacons.total})`,
+            "info",
+            2.8
+          );
+        } else if (evalRes.passed && needsMultiLoop) {
           this.sound.playCapture();
           this.environment.tracker._showToast(
             `AREA MET! TRACE 1 MORE TERRITORY OR ENCLOSE A VENT`,
@@ -1029,6 +1044,24 @@
         this._updateHud();
       } else {
         this.stateManager.transition(this.STATES.PLAYING);
+      }
+    }
+
+    _checkLevelCompletion() {
+      const evalRes = this.environment.areaCalc.evaluateTotal(
+        this.environment.tracker.completedLoops,
+        this.selectedLevel
+      );
+      const beacons = this.environment.getBeaconStatus();
+      const beaconsReady = beacons.total === 0 || beacons.active >= beacons.total;
+      const needsMultiLoop =
+        this.selectedLevel.id !== "basin-01" &&
+        evalRes.loopCount < 2 &&
+        evalRes.ventsCaptured < 1;
+
+      if (evalRes.passed && beaconsReady && !needsMultiLoop) {
+        this.sound.playSuccess();
+        this._completeCurrentLevel(evalRes);
       }
     }
 

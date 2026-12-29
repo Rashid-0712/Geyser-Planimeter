@@ -145,6 +145,19 @@
       this._tone(494, 494, 0.16, 0.048, "triangle", 0.06);
       this._tone(587, 659, 0.28, 0.055, "sine", 0.12);
     }
+
+    playSuccess() {
+      this._steamBurst(0.28, 0.04, 1500);
+      this._tone(392, 392, 0.18, 0.055, "triangle", 0);
+      this._tone(523.25, 523.25, 0.2, 0.055, "triangle", 0.08);
+      this._tone(659.25, 659.25, 0.24, 0.058, "sine", 0.16);
+      this._tone(783.99, 783.99, 0.42, 0.06, "sine", 0.24);
+    }
+
+    playFailure() {
+      this._tone(260, 210, 0.18, 0.055, "sawtooth", 0);
+      this._tone(195, 145, 0.32, 0.055, "sawtooth", 0.12);
+    }
   }
 
   GP.UISound = UISound;

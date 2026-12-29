@@ -50,6 +50,21 @@
       GAME_OVER: "GAME_OVER",
     }),
 
+    // Player planimeter rig physics & geometry
+    PLAYER: Object.freeze({
+      RADIUS: 15,
+      MAX_SPEED: 235, // px/s
+      PRECISION_SPEED: 110, // px/s while holding Shift
+      ACCEL: 1350, // px/s²
+      DRAG: 10.5, // damping rate when coasting
+      POOL_SPEED_FACTOR: 0.68, // viscous slow inside mineral pools
+      WHEEL_RADIUS: 11,
+      ARM_UPPER: 610, // articulated brass pole arm reach
+      ARM_LOWER: 610, // articulated brass tracer arm reach
+      MAX_TRAIL: 72,
+      BUMP_COOLDOWN: 0.22,
+    }),
+
     // Active survey field bounds aligned to exact integer grid cells (24 x 12)
     FIELD: Object.freeze({
       LEFT: 112,

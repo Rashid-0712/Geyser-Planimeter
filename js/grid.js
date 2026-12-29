@@ -46,6 +46,7 @@
       this.previewPathCost = 0;
       this.showOverlay = true;
       this.showTerritories = true;
+      this.showMarker = true;
 
       // Animated surveyor marker position on the grid
       this.marker = {
@@ -585,6 +586,24 @@
       };
     }
 
+    syncMarkerToWorld(wx, wy) {
+      const cell = this.worldToCell(wx, wy);
+      if (!cell) return false;
+      this.marker.moveQueue = [];
+      const changed = cell.col !== this.marker.col || cell.row !== this.marker.row;
+      this.marker.col = cell.col;
+      this.marker.row = cell.row;
+      this.marker.renderX = cell.cx;
+      this.marker.renderY = cell.cy;
+      this.marker.targetX = cell.cx;
+      this.marker.targetY = cell.cy;
+      if (changed) {
+        this.selectedCell = cell;
+        this._recomputeReachable();
+      }
+      return changed;
+    }
+
     toggleOverlay() {
       this.showOverlay = !this.showOverlay;
       return this.showOverlay;
@@ -641,8 +660,10 @@
       // 6. A* shortest-path preview trail
       this._drawPreviewPath(ctx, time);
 
-      // 7. Animated brass surveyor marker
-      this._drawMarker(ctx, time);
+      // 7. Animated brass surveyor marker (hidden when full PlanimeterRig is active)
+      if (this.showMarker) {
+        this._drawMarker(ctx, time);
+      }
     }
 
     renderOverlayLayer(ctx) {
@@ -968,7 +989,7 @@
     _drawAreaCounterPill(ctx) {
       const area = this.getPlayerAreaSqM();
       const markerLabel = this.cellLabel(this.marker.col, this.marker.row);
-      const text = `MARKER ${markerLabel}  ·  CLAIMED ${area} m²  ·  WASD/Click Move  ·  Space Claim`;
+      const text = `CELL ${markerLabel}  ·  CLAIMED ${area} m²  ·  WASD Drive  ·  Shift Trace  ·  Space Claim`;
 
       ctx.save();
       ctx.font = '600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace';

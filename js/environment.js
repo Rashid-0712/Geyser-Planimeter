@@ -66,6 +66,10 @@
 
       // Coordinate-based grid system (cells, highlights, territories, movement math)
       this.grid = new GP.GridSystem(fieldConfig);
+      this.grid.showMarker = false; // Rendered by the articulated PlanimeterRig
+
+      // Player-controlled articulated brass Planimeter Rig & boundary wheel
+      this.player = new GP.PlanimeterRig(GP.CONFIG.PLAYER, fieldConfig);
 
       // Offscreen static cache for smooth 60 fps rendering
       this.staticCanvas = document.createElement("canvas");
@@ -88,6 +92,11 @@
       this._generateLandscape(rng, level);
       this._generateVents(rng, level);
       this.grid.resetForLevel(level, this.vents, this.pools);
+      const startCell = this.grid.getCell(this.grid.marker.col, this.grid.marker.row);
+      this.player.reset(
+        startCell ? startCell.cx : this.field.LEFT + 66,
+        startCell ? startCell.cy : (this.field.TOP + this.field.BOTTOM) * 0.5
+      );
       this._generateWisps(rng);
       this._bakeStaticLayer(rng, level);
 
@@ -654,9 +663,13 @@
       return this.grid.setPointerWorld(x, y);
     }
 
-    update(dt) {
+    update(dt, input) {
       this.time += dt;
       this.grid.update(dt);
+      if (this.level) {
+        this.player.update(dt, input, this.vents, this.pools, this.field);
+        this.grid.syncMarkerToWorld(this.player.x, this.player.y);
+      }
       let peakActiveIntensity = 0;
 
       // Update drifting surface vapor wisps
@@ -862,20 +875,23 @@
       // Layer 6: Simmering bubbles
       this._drawBubbles(ctx);
 
-      // Layer 7: Active geyser vertical plumes
+      // Layer 7: Articulated brass Planimeter Rig & spinning boundary wheel
+      this.player.render(ctx, this.level.accent);
+
+      // Layer 8: Active geyser vertical plumes
       this._drawPlumes(ctx);
 
-      // Layer 8: Billowing steam puffs & mineral droplets
+      // Layer 9: Billowing steam puffs & mineral droplets
       this._drawSteamPuffs(ctx);
       this._drawDroplets(ctx);
 
-      // Layer 9: Soft surface steam wisps drifting across the valley
+      // Layer 10: Soft surface steam wisps drifting across the valley
       this._drawWisps(ctx);
 
-      // Layer 10: Crisp grid cell tooltip & area summary pill above steam
+      // Layer 11: Crisp grid cell tooltip & area summary pill above steam
       this.grid.renderOverlayLayer(ctx);
 
-      // Layer 11: Basin info strip bottom-center
+      // Layer 12: Basin info strip bottom-center
       this._drawFooterLabel(ctx);
 
       ctx.restore();

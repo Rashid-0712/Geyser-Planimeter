@@ -41,6 +41,16 @@
         this.config.FIELD
       );
       this.sound = new GP.UISound();
+      this.keysHeld = new Set();
+
+      this.environment.player.onBump = (kind, intensity) => {
+        if (kind === "vent") {
+          this.sound.playLocked();
+          this.environment.shakeMag = Math.max(this.environment.shakeMag, 3.2 * intensity);
+        } else {
+          this.sound.playHover();
+        }
+      };
 
       // Timing and diagnostics
       this.rafId = null;
@@ -162,7 +172,7 @@
         update: (dt) => {
           this.ambientTime += dt;
           this.runTime += dt;
-          this.environment.update(dt);
+          this.environment.update(dt, this._getMoveInput());
           this._updateHud();
         },
         render: (ctx) => {
@@ -350,7 +360,12 @@
         if (this.stateManager.is(S.PLAYING) && event.target === this.dom.canvas) {
           this.sound.unlock();
           const res = this.environment.grid.handleClickWorld(world.x, world.y, event.shiftKey);
-          if (res.action === "move" || res.action === "claim") {
+          if (res.action === "move" && Array.isArray(res.path) && res.path.length > 1) {
+            this.environment.player.setAutopilotPath(
+              res.path.slice(1).map((cell) => ({ x: cell.cx, y: cell.cy }))
+            );
+            this.sound.playClick();
+          } else if (res.action === "claim") {
             this.sound.playClick();
           } else if (res.action === "blocked") {
             this.sound.playLocked();
@@ -452,13 +467,29 @@
       });
       this.dom.btnMenuOver.addEventListener("click", () => this.returnToMenu());
 
-      // Keyboard navigation
+      // Track held keyboard keys for smooth continuous planimeter movement
       window.addEventListener("keydown", (event) => {
+        const key = event.key.toLowerCase();
+        if (
+          key === "w" ||
+          key === "a" ||
+          key === "s" ||
+          key === "d" ||
+          key === "arrowup" ||
+          key === "arrowdown" ||
+          key === "arrowleft" ||
+          key === "arrowright" ||
+          key === "shift"
+        ) {
+          this.keysHeld.add(key);
+          if (this.stateManager.is(S.PLAYING) && key.startsWith("arrow")) {
+            event.preventDefault();
+          }
+        }
+
         if (event.repeat) {
           return;
         }
-
-        const key = event.key.toLowerCase();
 
         if (key === "f3") {
           event.preventDefault();
@@ -506,18 +537,6 @@
             event.preventDefault();
             this.environment.grid.toggleOverlay();
             this.sound.playHover();
-          } else if (key === "arrowup" || key === "w") {
-            event.preventDefault();
-            this._stepMarker(0, -1);
-          } else if (key === "arrowdown" || key === "s") {
-            event.preventDefault();
-            this._stepMarker(0, 1);
-          } else if (key === "arrowleft" || key === "a") {
-            event.preventDefault();
-            this._stepMarker(-1, 0);
-          } else if (key === "arrowright" || key === "d") {
-            event.preventDefault();
-            this._stepMarker(1, 0);
           } else if (key === " ") {
             event.preventDefault();
             const toggled = this.environment.grid.toggleClaimAtMarker();
@@ -558,10 +577,20 @@
         }
       });
 
-      // Reset frame delta after tab visibility changes
+      window.addEventListener("keyup", (event) => {
+        this.keysHeld.delete(event.key.toLowerCase());
+      });
+
+      window.addEventListener("blur", () => {
+        this.keysHeld.clear();
+      });
+
+      // Reset frame delta & held keys after tab visibility changes
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
           this.lastTimestamp = performance.now();
+        } else {
+          this.keysHeld.clear();
         }
       });
     }
@@ -655,29 +684,28 @@
       this.dom.hudTime.textContent = formatTime(this.runTime);
     }
 
+    _getMoveInput() {
+      return {
+        up: this.keysHeld.has("w") || this.keysHeld.has("arrowup"),
+        down: this.keysHeld.has("s") || this.keysHeld.has("arrowdown"),
+        left: this.keysHeld.has("a") || this.keysHeld.has("arrowleft"),
+        right: this.keysHeld.has("d") || this.keysHeld.has("arrowright"),
+        precision: this.keysHeld.has("shift"),
+      };
+    }
+
     _updateDebugPanel() {
       this.dom.dbgState.textContent = this.stateManager.currentName || "—";
       this.dom.dbgLevel.textContent = this.selectedLevel ? this.selectedLevel.id : "—";
       const gridStatus = this.environment.grid.getStatusSummary();
+      const wheelM = this.environment.player.wheelDistanceMeters.toFixed(1);
       this.dom.dbgCell.textContent = this.stateManager.is(this.STATES.PLAYING)
-        ? `${gridStatus.hoveredId} / ${gridStatus.markerId}`
+        ? `${gridStatus.hoveredId} / ${gridStatus.markerId} · ${wheelM}m`
         : "—";
       this.dom.dbgFps.textContent = String(this.currentFps);
       this.dom.dbgDt.textContent = `${(this.lastDt * 1000).toFixed(1)} ms`;
       this.dom.dbgRes.textContent = `${this.config.SCREEN.WIDTH} × ${this.config.SCREEN.HEIGHT}`;
       this.dom.dbgDpr.textContent = this.canvasManager.dpr.toFixed(2);
-    }
-
-    _stepMarker(dx, dy) {
-      const moved = this.environment.grid.stepMarker(dx, dy);
-      if (moved) {
-        this.sound.playHover();
-      } else {
-        this.sound.playLocked();
-      }
-      if (this.debugVisible) {
-        this._updateDebugPanel();
-      }
     }
 
     // Public navigation & state transition API
@@ -702,6 +730,7 @@
 
     pauseGame() {
       if (this.stateManager.is(this.STATES.PLAYING)) {
+        this.keysHeld.clear();
         this.stateManager.transition(this.STATES.PAUSED);
       }
     }
@@ -732,10 +761,12 @@
     }
 
     endGame() {
+      this.keysHeld.clear();
       this.stateManager.transition(this.STATES.GAME_OVER);
     }
 
     returnToMenu() {
+      this.keysHeld.clear();
       this.sound.playBack();
       this.runTime = 0;
       this.stateManager.transition(this.STATES.MENU);

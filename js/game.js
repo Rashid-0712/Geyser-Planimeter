@@ -36,6 +36,10 @@
       this.ctx = this.canvasManager.ctx;
 
       this.menuScene = new GP.MenuScene(this.config.SCREEN);
+      this.environment = new GP.GameEnvironment(
+        this.config.SCREEN,
+        this.config.FIELD
+      );
       this.sound = new GP.UISound();
 
       // Timing and diagnostics
@@ -150,17 +154,18 @@
         onEnter: (prev) => {
           if (prev !== S.PAUSED) {
             this.runTime = 0;
+            this.environment.loadLevel(this.selectedLevel);
           }
           this._updateHud();
         },
         update: (dt) => {
           this.ambientTime += dt;
           this.runTime += dt;
+          this.environment.update(dt);
           this._updateHud();
         },
         render: (ctx) => {
-          this._renderPlayingBackdrop(ctx);
-          this._renderPlayingPlaceholder(ctx);
+          this.environment.render(ctx);
         },
       });
 
@@ -169,8 +174,7 @@
           // Freeze simulation time while paused
         },
         render: (ctx) => {
-          this._renderPlayingBackdrop(ctx);
-          this._renderPlayingPlaceholder(ctx);
+          this.environment.render(ctx);
         },
       });
 
@@ -326,10 +330,11 @@
       window.addEventListener("pointerdown", unlockOnce, { once: true });
       window.addEventListener("keydown", unlockOnce, { once: true });
 
-      // Pointer parallax and ripple waves on menu scene
+      // Pointer parallax and ripple waves on menu scene, survey reticle in play
       this.dom.container.addEventListener("pointermove", (event) => {
         const world = this.canvasManager.screenToWorld(event.clientX, event.clientY);
         this.menuScene.setPointerWorld(world.x, world.y);
+        this.environment.setPointerWorld(world.x, world.y);
       });
 
       this.dom.container.addEventListener("pointerdown", (event) => {
@@ -586,124 +591,6 @@
       this.stateManager.render(this.ctx);
     }
 
-    _renderPlayingBackdrop(ctx) {
-      const { WIDTH, HEIGHT } = this.config.SCREEN;
-      const C = this.config.COLORS;
-      const lvl = this.selectedLevel;
-
-      const bg = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-      bg.addColorStop(0, lvl.bgTop);
-      bg.addColorStop(1, lvl.bgBottom);
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-      const minor = 40;
-      const major = 160;
-
-      ctx.beginPath();
-      ctx.strokeStyle = C.GRID_MINOR;
-      ctx.lineWidth = 1;
-      for (let x = minor; x < WIDTH; x += minor) {
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, HEIGHT);
-      }
-      for (let y = minor; y < HEIGHT; y += minor) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(WIDTH, y + 0.5);
-      }
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.strokeStyle = C.GRID_MAJOR;
-      ctx.lineWidth = 1;
-      for (let x = major; x < WIDTH; x += major) {
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, HEIGHT);
-      }
-      for (let y = major; y < HEIGHT; y += major) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(WIDTH, y + 0.5);
-      }
-      ctx.stroke();
-
-      const cx = WIDTH * 0.5;
-      const cy = HEIGHT * 0.5;
-      const ringCount = 5;
-
-      for (let i = 0; i < ringCount; i++) {
-        const phase = (this.ambientTime * 22 + i * 76) % 380;
-        const alpha = (1 - phase / 380) * 0.3;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 48 + phase, 0, Math.PI * 2);
-        ctx.strokeStyle = lvl.accent;
-        ctx.globalAlpha = Math.max(0, alpha);
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    _renderPlayingPlaceholder(ctx) {
-      const { WIDTH, HEIGHT } = this.config.SCREEN;
-      const C = this.config.COLORS;
-      const lvl = this.selectedLevel;
-      const cx = WIDTH * 0.5;
-      const cy = HEIGHT * 0.5;
-
-      const sweepAngle = this.ambientTime * 0.85;
-      const outerRadius = 92;
-
-      ctx.save();
-      ctx.translate(cx, cy);
-
-      ctx.strokeStyle = C.RETICLE;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(-outerRadius - 18, 0);
-      ctx.lineTo(-16, 0);
-      ctx.moveTo(16, 0);
-      ctx.lineTo(outerRadius + 18, 0);
-      ctx.moveTo(0, -outerRadius - 18);
-      ctx.lineTo(0, -16);
-      ctx.moveTo(0, 16);
-      ctx.lineTo(0, outerRadius + 18);
-      ctx.stroke();
-
-      const armX = Math.cos(sweepAngle) * outerRadius;
-      const armY = Math.sin(sweepAngle) * outerRadius;
-      ctx.strokeStyle = C.ACCENT_BRASS;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(armX, armY);
-      ctx.stroke();
-
-      ctx.fillStyle = C.ACCENT_BRASS;
-      ctx.beginPath();
-      ctx.arc(armX, armY, 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = lvl.accent;
-      ctx.beginPath();
-      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-
-      ctx.fillStyle = C.TEXT_MUTED;
-      ctx.font = '600 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
-      ctx.textAlign = "center";
-      ctx.fillText(
-        `BASIN ${lvl.code}: ${lvl.name.toUpperCase()} · ${lvl.tempC}°C · ${lvl.vents} VENTS · TARGET ${lvl.targetArea}`,
-        cx,
-        HEIGHT - 28
-      );
-    }
-
     _syncOverlays(stateName) {
       const S = this.STATES;
 
@@ -779,6 +666,7 @@
     restartGame() {
       this.sound.playConfirm();
       this.runTime = 0;
+      this.environment.loadLevel(this.selectedLevel);
       if (this.stateManager.is(this.STATES.PLAYING)) {
         this._updateHud();
       } else {

@@ -50,6 +50,17 @@
       GAME_OVER: "GAME_OVER",
     }),
 
+    // Active survey field bounds within the 1280x720 logical canvas
+    FIELD: Object.freeze({
+      LEFT: 96,
+      TOP: 84,
+      RIGHT: 1184,
+      BOTTOM: 656,
+      GRID_MINOR: 40,
+      GRID_MAJOR: 160,
+      METERS_PER_CELL: 2,
+    }),
+
     // Geothermal survey basins available from Level Selection
     LEVELS: Object.freeze([
       Object.freeze({
@@ -66,6 +77,11 @@
         poolColor: "#1f6f78",
         bgTop: "#0d1b24",
         bgBottom: "#172d38",
+        groundBase: "#24333a",
+        groundMid: "#1d2b32",
+        rimColor: "#c5b08a",
+        rockColor: "#162026",
+        seed: 101,
       }),
       Object.freeze({
         id: "basin-02",
@@ -81,6 +97,11 @@
         poolColor: "#5e6a2e",
         bgTop: "#131c1e",
         bgBottom: "#232d26",
+        groundBase: "#2d3328",
+        groundMid: "#232920",
+        rimColor: "#d6b85a",
+        rockColor: "#1b1f1a",
+        seed: 207,
       }),
       Object.freeze({
         id: "basin-03",
@@ -96,6 +117,11 @@
         poolColor: "#33475c",
         bgTop: "#12131c",
         bgBottom: "#241d26",
+        groundBase: "#26232c",
+        groundMid: "#1e1b24",
+        rimColor: "#b88968",
+        rockColor: "#141219",
+        seed: 313,
       }),
       Object.freeze({
         id: "basin-04",
@@ -111,6 +137,11 @@
         poolColor: "#1d5a7a",
         bgTop: "#0b1623",
         bgBottom: "#162a3d",
+        groundBase: "#1f303f",
+        groundMid: "#182532",
+        rimColor: "#9cc2cf",
+        rockColor: "#111b26",
+        seed: 421,
       }),
       Object.freeze({
         id: "basin-05",
@@ -126,6 +157,11 @@
         poolColor: "#522f2b",
         bgTop: "#181014",
         bgBottom: "#2d1a1a",
+        groundBase: "#2e2022",
+        groundMid: "#24181a",
+        rimColor: "#c9856f",
+        rockColor: "#171012",
+        seed: 557,
       }),
       Object.freeze({
         id: "basin-06",
@@ -141,6 +177,11 @@
         poolColor: "#3d2f22",
         bgTop: "#171310",
         bgBottom: "#291e16",
+        groundBase: "#2f271f",
+        groundMid: "#251e18",
+        rimColor: "#e6b96d",
+        rockColor: "#18130f",
+        seed: 683,
       }),
     ]),
 

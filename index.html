@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Geyser Planimeter — Geothermal survey game with animated HTML5 Canvas main menu, instructions, level selection, and 2D geyser environment." />
+  <title>Geyser Planimeter</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main id="viewport" class="viewport" aria-label="Geyser Planimeter game viewport">
+    <div id="game-container" class="game-container">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="Geyser Planimeter Canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <!-- Minimal HUD shown during active play -->
+      <div id="hud-layer" class="hud-layer hidden" aria-live="polite">
+        <div class="hud-group hud-left">
+          <span class="hud-chip">
+            <span class="hud-label">BASIN</span>
+            <span id="hud-level" class="hud-value hud-accent">01 · Silica Terrace</span>
+          </span>
+          <span class="hud-chip">
+            <span class="hud-label">STATE</span>
+            <span id="hud-state" class="hud-value">PLAYING</span>
+          </span>
+          <span class="hud-chip">
+            <span class="hud-label">TIME</span>
+            <span id="hud-time" class="hud-value">00:00.0</span>
+          </span>
+        </div>
+        <div class="hud-group hud-right">
+          <button id="btn-pause" class="btn btn-icon" type="button" title="Pause (P / Esc)" aria-label="Pause game">
+            II
+          </button>
+          <button id="btn-end-preview" class="btn btn-subtle" type="button" title="Preview Game Over state (G)">
+            End Run
+          </button>
+        </div>
+      </div>
+
+      <!-- Optional debug readout (toggle with F3) -->
+      <aside id="debug-overlay" class="debug-overlay hidden" aria-hidden="true">
+        <div><span class="dbg-k">STATE</span> <span id="dbg-state">BOOT</span></div>
+        <div><span class="dbg-k">LEVEL</span> <span id="dbg-level">basin-01</span></div>
+        <div><span class="dbg-k">FPS</span> <span id="dbg-fps">0</span></div>
+        <div><span class="dbg-k">DT</span> <span id="dbg-dt">0.0 ms</span></div>
+        <div><span class="dbg-k">RES</span> <span id="dbg-res">1280 × 720</span></div>
+        <div><span class="dbg-k">DPR</span> <span id="dbg-dpr">1.00</span></div>
+      </aside>
+
+      <!-- Main Menu Screen -->
+      <section id="overlay-menu" class="overlay overlay-menu hidden" role="region" aria-labelledby="title-heading">
+        <div class="menu-topbar">
+          <span class="status-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="menu-selected-pill">Basin 01 · Silica Terrace</span>
+          </span>
+          <button id="btn-sound" class="btn btn-icon btn-sound" type="button" aria-label="Toggle sound effects" aria-pressed="false" title="Toggle Sound">
+            <svg id="icon-sound-on" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="icon-sound-off" class="is-hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="menu-hero">
+          <div class="emblem" aria-hidden="true">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="28" stroke="rgba(217,160,91,0.55)" stroke-width="1.5" stroke-dasharray="4 4" />
+              <circle cx="32" cy="32" r="21" stroke="rgba(77,184,176,0.72)" stroke-width="1.5" />
+              <path d="M32 10 L35 16 L29 16 Z" fill="#d9a05b" />
+              <path d="M22 44 Q28 32 32 22 Q36 32 42 44" stroke="#eef2f3" stroke-width="2" stroke-linecap="round" />
+              <path d="M18 46 Q32 40 46 46" stroke="#4db8b0" stroke-width="2" stroke-linecap="round" />
+              <circle cx="32" cy="24" r="2.5" fill="#e87a3d" />
+            </svg>
+          </div>
+
+          <p class="eyebrow">GEOTHERMAL SURVEY · CALIBRATION EDITION</p>
+          <h1 id="title-heading" class="game-title">Geyser Planimeter</h1>
+
+          <div class="title-divider" aria-hidden="true">
+            <span class="divider-line"></span>
+            <span class="divider-diamond"></span>
+            <span class="divider-line"></span>
+          </div>
+
+          <p class="subtitle">Chart rising steam basins, calibrate pressure contours, and master every volcanic vent.</p>
+
+          <nav class="menu-actions" aria-label="Main Menu">
+            <button id="btn-play" class="btn btn-menu btn-play" type="button">
+              <span class="btn-icon-lead" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                </svg>
+              </span>
+              <span>Play</span>
+            </button>
+
+            <button id="btn-levels" class="btn btn-menu btn-levels" type="button">
+              <span class="btn-icon-lead" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                  <polyline points="2 12 12 17 22 12"></polyline>
+                  <polyline points="2 17 12 22 22 17"></polyline>
+                </svg>
+              </span>
+              <span>Level Selection</span>
+            </button>
+
+            <button id="btn-instructions" class="btn btn-menu btn-instructions" type="button">
+              <span class="btn-icon-lead" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="16" x2="12" y2="12"></line>
+                  <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                </svg>
+              </span>
+              <span>Instructions</span>
+            </button>
+          </nav>
+        </div>
+
+        <footer class="menu-footer">
+          <span><kbd>Enter</kbd> Play</span>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <span><kbd>L</kbd> Levels</span>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <span><kbd>I</kbd> Instructions</span>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <span><kbd>F3</kbd> Diagnostics</span>
+        </footer>
+      </section>
+
+      <!-- Instructions Modal -->
+      <section id="overlay-instructions" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-heading">
+        <div class="panel panel-wide">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">FIELD MANUAL</p>
+              <h2 id="instructions-heading" class="panel-heading">Instructions</h2>
+            </div>
+            <button id="btn-close-instructions" class="btn btn-icon" type="button" aria-label="Close instructions" title="Back (Esc)">×</button>
+          </div>
+
+          <div class="instructions-grid">
+            <div class="info-card">
+              <h3 class="info-title">Objective</h3>
+              <p class="info-text">
+                Use your brass planimeter reticle to trace active geothermal basins and lock in accurate area measurements between geyser eruptions.
+              </p>
+            </div>
+            <div class="info-card">
+              <h3 class="info-title">Pressure Cycles</h3>
+              <p class="info-text">
+                Watch each vent glow bright amber before eruption. Time your survey pass during calm simmer windows to keep calibration stability high.
+              </p>
+            </div>
+            <div class="info-card">
+              <h3 class="info-title">Controls</h3>
+              <ul class="key-list">
+                <li><kbd>Mouse</kbd> <span>Aim &amp; trace thermal contours</span></li>
+                <li><kbd>Enter</kbd> / <kbd>Space</kbd> <span>Start selected basin</span></li>
+                <li><kbd>P</kbd> / <kbd>Esc</kbd> <span>Pause or go back</span></li>
+                <li><kbd>R</kbd> <span>Restart current run</span></li>
+                <li><kbd>M</kbd> <span>Return to main menu</span></li>
+                <li><kbd>F3</kbd> <span>Toggle FPS &amp; stage diagnostics</span></li>
+              </ul>
+            </div>
+            <div class="info-card">
+              <h3 class="info-title">Survey Tips</h3>
+              <ul class="tip-list">
+                <li>Higher-temperature basins cycle faster and span wider areas.</li>
+                <li>Start with <strong>01 · Silica Terrace</strong> to learn calm contour spacing.</li>
+                <li>Clear each ridge cleanly to unlock the final <strong>Crown Geyser</strong>.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="panel-footer">
+            <button id="btn-instructions-back" class="btn btn-secondary" type="button">Back to Menu</button>
+            <button id="btn-instructions-play" class="btn btn-primary" type="button">Start Survey</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Selection Modal -->
+      <section id="overlay-levels" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="levels-heading">
+        <div class="panel panel-levels">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">THERMAL ATLAS</p>
+              <h2 id="levels-heading" class="panel-heading">Level Selection</h2>
+            </div>
+            <button id="btn-close-levels" class="btn btn-icon" type="button" aria-label="Close level selection" title="Back (Esc)">×</button>
+          </div>
+
+          <div id="levels-grid" class="levels-grid" role="listbox" aria-label="Geothermal basins">
+            <!-- Populated dynamically from GP.CONFIG.LEVELS -->
+          </div>
+
+          <div class="level-footer-bar">
+            <div class="selected-summary">
+              <span class="summary-k">SELECTED</span>
+              <span id="selected-level-summary" class="summary-v">01 · Silica Terrace — 82°C · 2 Vents · 140 m²</span>
+            </div>
+            <div class="actions">
+              <button id="btn-levels-back" class="btn btn-subtle" type="button">Back</button>
+              <button id="btn-launch-level" class="btn btn-primary" type="button">Launch Basin</button>
+            </div>
+          </div>
+          <p id="levels-feedback" class="levels-feedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- Pause Screen -->
+      <section id="overlay-paused" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+        <div class="panel">
+          <p class="eyebrow">SIMULATION HALTED</p>
+          <h2 id="pause-heading" class="panel-heading">Paused</h2>
+          <div class="actions actions-stack">
+            <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+            <button id="btn-restart-pause" class="btn btn-secondary" type="button">Restart</button>
+            <button id="btn-menu-pause" class="btn btn-subtle" type="button">Main Menu</button>
+          </div>
+          <p class="hint"><kbd>P</kbd> / <kbd>Esc</kbd> Resume &nbsp;·&nbsp; <kbd>R</kbd> Restart</p>
+        </div>
+      </section>
+
+      <!-- Game Over Screen -->
+      <section id="overlay-gameover" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-heading">
+        <div class="panel">
+          <p class="eyebrow">RUN COMPLETE</p>
+          <h2 id="gameover-heading" class="panel-heading">Survey Ended</h2>
+          <div class="stat-row">
+            <span class="stat-label">Basin</span>
+            <span id="gameover-level" class="stat-value stat-teal">01 · Silica Terrace</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Elapsed Time</span>
+            <span id="gameover-time" class="stat-value">00:00.0</span>
+          </div>
+          <div class="actions actions-stack">
+            <button id="btn-restart-over" class="btn btn-primary" type="button">Play Again</button>
+            <button id="btn-levels-over" class="btn btn-secondary" type="button">Choose Basin</button>
+            <button id="btn-menu-over" class="btn btn-subtle" type="button">Main Menu</button>
+          </div>
+          <p class="hint"><kbd>Enter</kbd> / <kbd>R</kbd> Play Again &nbsp;·&nbsp; <kbd>M</kbd> Menu</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/config.js" defer></script>
+  <script src="js/audio.js" defer></script>
+  <script src="js/canvas.js" defer></script>
+  <script src="js/menu.js" defer></script>
+  <script src="js/environment.js" defer></script>
+  <script src="js/states.js" defer></script>
+  <script src="js/game.js" defer></script>
+  <script src="js/main.js" defer></script>
+</body>
+</html>

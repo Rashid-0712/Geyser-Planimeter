@@ -259,6 +259,37 @@
         </div>
       </section>
 
+      <!-- Level Completed Screen -->
+      <section id="overlay-complete" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="complete-heading">
+        <div class="panel">
+          <p class="eyebrow">SURVEY VERIFIED</p>
+          <h2 id="complete-heading" class="panel-heading">Level Completed</h2>
+          <div class="stat-row">
+            <span class="stat-label">Basin</span>
+            <span id="complete-level" class="stat-value stat-teal">01 · Silica Terrace</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Measured / Target</span>
+            <span id="complete-area" class="stat-value">140 m² / 140 m²</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Area Accuracy</span>
+            <span id="complete-accuracy" class="stat-value stat-teal">100% · S · EXACT</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Elapsed Time</span>
+            <span id="complete-time" class="stat-value">00:00.0</span>
+          </div>
+          <div class="actions actions-stack">
+            <button id="btn-next-level" class="btn btn-primary" type="button">Next Basin</button>
+            <button id="btn-replay-complete" class="btn btn-secondary" type="button">Play Again</button>
+            <button id="btn-levels-complete" class="btn btn-subtle" type="button">Level Selection</button>
+            <button id="btn-menu-complete" class="btn btn-subtle" type="button">Main Menu</button>
+          </div>
+          <p id="complete-unlock-note" class="hint"></p>
+        </div>
+      </section>
+
       <!-- Game Over Screen -->
       <section id="overlay-gameover" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-heading">
         <div class="panel">

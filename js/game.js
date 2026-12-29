@@ -26,6 +26,10 @@
       this.STATES = this.config.STATES;
       this.levels = this.config.LEVELS;
       this.selectedLevel = this.levels[0];
+      this.unlockedIds = new Set(
+        this.levels.filter((l) => l.unlocked).map((l) => l.id)
+      );
+      this.lastEvaluation = null;
 
       this.dom = this._cacheDom();
       this.canvasManager = new GP.CanvasManager(
@@ -73,8 +77,10 @@
           this.environment.tracker.completedLoops,
           this.selectedLevel
         );
+        this.lastEvaluation = evalRes;
         if (evalRes.passed) {
           this.sound.playSuccess();
+          this._completeCurrentLevel(evalRes);
         } else {
           this.sound.playCapture();
         }
@@ -169,7 +175,18 @@
         overlayInstructions: document.getElementById("overlay-instructions"),
         overlayLevels: document.getElementById("overlay-levels"),
         overlayPaused: document.getElementById("overlay-paused"),
+        overlayComplete: document.getElementById("overlay-complete"),
         overlayGameOver: document.getElementById("overlay-gameover"),
+
+        completeLevel: document.getElementById("complete-level"),
+        completeArea: document.getElementById("complete-area"),
+        completeAccuracy: document.getElementById("complete-accuracy"),
+        completeTime: document.getElementById("complete-time"),
+        completeUnlockNote: document.getElementById("complete-unlock-note"),
+        btnNextLevel: document.getElementById("btn-next-level"),
+        btnReplayComplete: document.getElementById("btn-replay-complete"),
+        btnLevelsComplete: document.getElementById("btn-levels-complete"),
+        btnMenuComplete: document.getElementById("btn-menu-complete"),
 
         menuSelectedPill: document.getElementById("menu-selected-pill"),
         levelsGrid: document.getElementById("levels-grid"),
@@ -268,6 +285,13 @@
         },
       });
 
+      this.stateManager.register(S.LEVEL_COMPLETE, {
+        update: (dt) => {
+          this.menuScene.update(dt * 0.4);
+        },
+        render: renderMenuBackdrop,
+      });
+
       this.stateManager.register(S.GAME_OVER, {
         onEnter: () => {
           this.dom.gameoverLevel.textContent = formatLevelLabel(this.selectedLevel);
@@ -295,12 +319,13 @@
         card.style.setProperty("--level-bg-top", level.bgTop);
         card.style.setProperty("--level-bg-bottom", level.bgBottom);
 
-        if (!level.unlocked) {
+        const isUnlocked = this.unlockedIds.has(level.id);
+        if (!isUnlocked) {
           card.classList.add("is-locked");
           card.setAttribute("aria-disabled", "true");
         }
 
-        const lockOverlay = level.unlocked
+        const lockOverlay = isUnlocked
           ? ""
           : `<span class="lock-tag" aria-hidden="true">LOCKED</span>`;
 
@@ -321,17 +346,17 @@
 
         card.addEventListener("mouseenter", () => {
           this.sound.unlock();
-          if (level.unlocked) {
+          if (this.unlockedIds.has(level.id)) {
             this.sound.playHover();
           }
         });
 
         card.addEventListener("click", () => {
           this.sound.unlock();
-          if (!level.unlocked) {
+          if (!this.unlockedIds.has(level.id)) {
             this.sound.playLocked();
             this._shakeCard(card);
-            this._showLevelsFeedback(`Complete 05 · Rift Conduit to unlock ${level.name}.`);
+            this._showLevelsFeedback(`Complete the previous basin to unlock ${level.name}.`);
             return;
           }
           this.selectLevel(level.id);
@@ -340,7 +365,7 @@
         });
 
         card.addEventListener("dblclick", () => {
-          if (level.unlocked) {
+          if (this.unlockedIds.has(level.id)) {
             this.selectLevel(level.id);
             this.startGame();
           }
@@ -375,7 +400,9 @@
     }
 
     selectLevel(levelId) {
-      const found = this.levels.find((lvl) => lvl.id === levelId && lvl.unlocked);
+      const found = this.levels.find(
+        (lvl) => lvl.id === levelId && this.unlockedIds.has(lvl.id)
+      );
       if (!found) {
         return false;
       }
@@ -596,6 +623,14 @@
         this.openLevelSelect();
       });
       this.dom.btnMenuOver.addEventListener("click", () => this.returnToMenu());
+
+      this.dom.btnNextLevel.addEventListener("click", () => this.advanceToNextLevel());
+      this.dom.btnReplayComplete.addEventListener("click", () => this.restartGame());
+      this.dom.btnLevelsComplete.addEventListener("click", () => {
+        this.sound.playClick();
+        this.openLevelSelect();
+      });
+      this.dom.btnMenuComplete.addEventListener("click", () => this.returnToMenu());
 
       // Track held keyboard keys for smooth continuous planimeter movement
       window.addEventListener("keydown", (event) => {
@@ -819,6 +854,7 @@
       this.dom.overlayInstructions.classList.toggle("hidden", stateName !== S.INSTRUCTIONS);
       this.dom.overlayLevels.classList.toggle("hidden", stateName !== S.LEVEL_SELECT);
       this.dom.overlayPaused.classList.toggle("hidden", stateName !== S.PAUSED);
+      this.dom.overlayComplete.classList.toggle("hidden", stateName !== S.LEVEL_COMPLETE);
       this.dom.overlayGameOver.classList.toggle("hidden", stateName !== S.GAME_OVER);
       this.dom.hudLayer.classList.toggle(
         "hidden",
@@ -980,6 +1016,49 @@
       } else {
         this.stateManager.transition(this.STATES.PLAYING);
       }
+    }
+
+    _completeCurrentLevel(evalRes) {
+      this.keysHeld.clear();
+      this.isMouseDragging = false;
+      this.dragMoved = false;
+
+      const idx = this.levels.findIndex((l) => l.id === this.selectedLevel.id);
+      const nextLevel = idx >= 0 && idx + 1 < this.levels.length ? this.levels[idx + 1] : null;
+      let unlockMsg = "";
+      if (nextLevel && !this.unlockedIds.has(nextLevel.id)) {
+        this.unlockedIds.add(nextLevel.id);
+        this._buildLevelCards();
+        this._syncSelectedLevelUI();
+        unlockMsg = `Unlocked Basin ${nextLevel.code} · ${nextLevel.name}!`;
+      } else if (nextLevel) {
+        unlockMsg = `Next: Basin ${nextLevel.code} · ${nextLevel.name}`;
+      } else {
+        unlockMsg = "All basins surveyed!";
+      }
+
+      this.dom.completeLevel.textContent = formatLevelLabel(this.selectedLevel);
+      this.dom.completeArea.textContent = `${evalRes.totalAreaSqM} m² / ${evalRes.targetSqM} m²`;
+      this.dom.completeAccuracy.textContent = `${evalRes.accuracyPct}% · ${evalRes.rating}`;
+      this.dom.completeTime.textContent = formatTime(this.runTime);
+      this.dom.completeUnlockNote.textContent = unlockMsg;
+      this.dom.btnNextLevel.style.display = nextLevel ? "" : "none";
+
+      this.stateManager.transition(this.STATES.LEVEL_COMPLETE);
+    }
+
+    advanceToNextLevel() {
+      const idx = this.levels.findIndex((l) => l.id === this.selectedLevel.id);
+      const nextLevel = idx >= 0 && idx + 1 < this.levels.length ? this.levels[idx + 1] : null;
+      if (!nextLevel) {
+        this.openLevelSelect();
+        return;
+      }
+      this.unlockedIds.add(nextLevel.id);
+      this.selectedLevel = nextLevel;
+      this._buildLevelCards();
+      this._syncSelectedLevelUI();
+      this.startGame();
     }
 
     endGame() {

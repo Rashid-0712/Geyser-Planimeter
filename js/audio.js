@@ -163,6 +163,12 @@
       this._tone(880, 740, 0.08, 0.04, "square", 0);
       this._tone(660, 580, 0.09, 0.035, "square", 0.11);
     }
+
+    playDash() {
+      this._steamBurst(0.2, 0.055, 1650);
+      this._tone(220, 520, 0.14, 0.055, "triangle", 0);
+      this._tone(440, 260, 0.12, 0.035, "sine", 0.06);
+    }
   }
 
   GP.UISound = UISound;

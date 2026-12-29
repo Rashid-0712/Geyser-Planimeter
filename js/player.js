@@ -61,6 +61,15 @@
       this.particles = [];
       this.particleTimer = 0;
 
+      // Dash state & VFX
+      this.dashTimer = 0;
+      this.dashCooldownTimer = 0;
+      this.dashDirX = 1;
+      this.dashDirY = 0;
+      this.afterimages = [];
+      this.afterimageTimer = 0;
+      this.dashRing = null;
+
       this.time = 0;
     }
 
@@ -82,6 +91,62 @@
       this.trailAccum = 0;
       this.particles = [];
       this.particleTimer = 0;
+      this.dashTimer = 0;
+      this.dashCooldownTimer = 0;
+      this.afterimages = [];
+      this.dashRing = null;
+    }
+
+    isDashing() {
+      return this.dashTimer > 0;
+    }
+
+    getDashCooldownProgress() {
+      const cd = this.cfg.DASH_COOLDOWN || 1.15;
+      if (this.dashCooldownTimer <= 0) return 1;
+      return Math.max(0, Math.min(1, 1 - this.dashCooldownTimer / cd));
+    }
+
+    triggerDash(dirX, dirY) {
+      if (this.dashTimer > 0 || this.dashCooldownTimer > 0) {
+        return false;
+      }
+      let dx = dirX;
+      let dy = dirY;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) {
+        dx = Math.cos(this.facing);
+        dy = Math.sin(this.facing);
+      } else {
+        dx /= len;
+        dy /= len;
+      }
+
+      this.dashDirX = dx;
+      this.dashDirY = dy;
+      this.dashTimer = this.cfg.DASH_DURATION || 0.22;
+      this.dashCooldownTimer = this.cfg.DASH_COOLDOWN || 1.15;
+      this.autopilotWaypoints = [];
+      this.facing = Math.atan2(dy, dx);
+      this.dashRing = { x: this.x, y: this.y, r: this.radius, life: 0, duration: 0.34 };
+
+      // Burst of high-pressure steam sparks behind the carriage
+      const back = this.facing + Math.PI;
+      for (let i = 0; i < 12; i++) {
+        const ang = back + (Math.random() - 0.5) * 0.9;
+        const spd = 70 + Math.random() * 140;
+        this.particles.push({
+          x: this.x + Math.cos(back) * this.radius * 0.7,
+          y: this.y + Math.sin(back) * this.radius * 0.7,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          r: 2.6 + Math.random() * 2.2,
+          life: 0,
+          maxLife: 0.26 + Math.random() * 0.16,
+          kind: i % 2 === 0 ? "spark" : "splash",
+        });
+      }
+      return true;
     }
 
     setAutopilotPath(worldPoints) {
@@ -117,6 +182,21 @@
       this.time += dt;
       this.bumpTimer = Math.max(0, this.bumpTimer - dt);
       this.bumpFlash = Math.max(0, this.bumpFlash - dt * 3.8);
+      this.dashCooldownTimer = Math.max(0, this.dashCooldownTimer - dt);
+
+      if (this.dashRing) {
+        this.dashRing.life += dt;
+        if (this.dashRing.life >= this.dashRing.duration) {
+          this.dashRing = null;
+        }
+      }
+
+      for (let i = this.afterimages.length - 1; i >= 0; i--) {
+        this.afterimages[i].life += dt;
+        if (this.afterimages[i].life >= this.afterimages[i].maxLife) {
+          this.afterimages.splice(i, 1);
+        }
+      }
 
       const safeInput = input || {};
       this.precisionMode = Boolean(safeInput.precision);
@@ -158,27 +238,46 @@
         }
       }
 
-      // 3. Apply acceleration, terrain speed limit & smooth coast damping
-      let maxSpeed = this.precisionMode ? this.cfg.PRECISION_SPEED : this.cfg.MAX_SPEED;
-      if (this.inPool) {
-        maxSpeed *= this.cfg.POOL_SPEED_FACTOR || 0.68;
-      }
+      // 3. Apply dash override OR normal acceleration, terrain speed limit & damping
+      if (this.dashTimer > 0) {
+        this.dashTimer = Math.max(0, this.dashTimer - dt);
+        const dashSpeed = this.cfg.DASH_SPEED || 620;
+        this.vx = this.dashDirX * dashSpeed;
+        this.vy = this.dashDirY * dashSpeed;
 
-      if (moveX !== 0 || moveY !== 0) {
-        this.vx += moveX * this.cfg.ACCEL * dt;
-        this.vy += moveY * this.cfg.ACCEL * dt;
-        const spd = Math.hypot(this.vx, this.vy);
-        if (spd > maxSpeed) {
-          this.vx = (this.vx / spd) * maxSpeed;
-          this.vy = (this.vy / spd) * maxSpeed;
+        this.afterimageTimer += dt;
+        if (this.afterimageTimer >= 0.028) {
+          this.afterimageTimer = 0;
+          this.afterimages.push({
+            x: this.x,
+            y: this.y,
+            facing: this.facing,
+            life: 0,
+            maxLife: 0.24,
+          });
         }
       } else {
-        const damp = Math.exp(-this.cfg.DRAG * dt);
-        this.vx *= damp;
-        this.vy *= damp;
-        if (Math.hypot(this.vx, this.vy) < 2) {
-          this.vx = 0;
-          this.vy = 0;
+        let maxSpeed = this.precisionMode ? this.cfg.PRECISION_SPEED : this.cfg.MAX_SPEED;
+        if (this.inPool) {
+          maxSpeed *= this.cfg.POOL_SPEED_FACTOR || 0.68;
+        }
+
+        if (moveX !== 0 || moveY !== 0) {
+          this.vx += moveX * this.cfg.ACCEL * dt;
+          this.vy += moveY * this.cfg.ACCEL * dt;
+          const spd = Math.hypot(this.vx, this.vy);
+          if (spd > maxSpeed) {
+            this.vx = (this.vx / spd) * maxSpeed;
+            this.vy = (this.vy / spd) * maxSpeed;
+          }
+        } else {
+          const damp = Math.exp(-this.cfg.DRAG * dt);
+          this.vx *= damp;
+          this.vy *= damp;
+          if (Math.hypot(this.vx, this.vy) < 2) {
+            this.vx = 0;
+            this.vy = 0;
+          }
         }
       }
 
@@ -404,11 +503,63 @@
       const elbow = this.getElbowPoint();
 
       this._drawTrail(ctx, levelAccent);
+      this._drawDashEffects(ctx, levelAccent);
       this._drawParticles(ctx);
       this._drawLinkageArms(ctx, elbow);
       this._drawAnchorBase(ctx, levelAccent);
       this._drawCarriage(ctx, levelAccent);
       this._drawReadoutBadge(ctx);
+    }
+
+    _drawDashEffects(ctx, accent) {
+      ctx.save();
+
+      // Expanding dash burst ring
+      if (this.dashRing) {
+        const t = this.dashRing.life / this.dashRing.duration;
+        const r = this.dashRing.r + t * 44;
+        const alpha = (1 - t) * 0.72;
+        ctx.strokeStyle = `rgba(108, 214, 206, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 3 * (1 - t) + 0.8;
+        ctx.beginPath();
+        ctx.arc(this.dashRing.x, this.dashRing.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Afterimage silhouettes during high-speed dash
+      for (const img of this.afterimages) {
+        const alpha = (1 - img.life / img.maxLife) * 0.42;
+        ctx.save();
+        ctx.translate(img.x, img.y);
+        ctx.rotate(img.facing);
+        ctx.fillStyle = `rgba(108, 214, 206, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius - 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(240, 190, 122, ${(alpha * 1.1).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle forward speed streak while actively dashing
+      if (this.dashTimer > 0) {
+        const back = this.facing + Math.PI;
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 2.2;
+        for (const offset of [-7, 0, 7]) {
+          const px = -Math.sin(this.facing) * offset;
+          const py = Math.cos(this.facing) * offset;
+          ctx.beginPath();
+          ctx.moveTo(this.x + px, this.y + py);
+          ctx.lineTo(this.x + px + Math.cos(back) * 34, this.y + py + Math.sin(back) * 34);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.restore();
     }
 
     _drawTrail(ctx, accent) {

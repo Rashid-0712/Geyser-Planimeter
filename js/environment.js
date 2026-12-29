@@ -694,6 +694,7 @@
 
         const isMoving =
           allowMove &&
+          !this.player.isDashing() &&
           Boolean(input && (input.up || input.down || input.left || input.right));
         this.battery.update(dt, {
           isMoving,

@@ -62,6 +62,7 @@
       TRACE_DRAIN_PER_SEC: 11.5, // %/s while boundary tracing is active
       TRACE_DRAIN_PER_CELL: 1.5, // % cost per newly traced cell
       TRACE_REGEN_PER_SEC: 16.0, // %/s while not tracing
+      DASH_COST: 18, // % DRIVE battery consumed per high-speed dash
     }),
 
     // Player planimeter rig physics & geometry
@@ -69,6 +70,9 @@
       RADIUS: 15,
       MAX_SPEED: 235, // px/s
       PRECISION_SPEED: 110, // px/s while holding Shift
+      DASH_SPEED: 620, // px/s during high-speed dash
+      DASH_DURATION: 0.22, // seconds
+      DASH_COOLDOWN: 1.15, // seconds before next dash
       ACCEL: 1350, // px/s²
       DRAG: 10.5, // damping rate when coasting
       POOL_SPEED_FACTOR: 0.68, // viscous slow inside mineral pools

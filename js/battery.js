@@ -57,6 +57,21 @@
       return this.trace.level > 0.5;
     }
 
+    canDash() {
+      const cost = this.cfg.DASH_COST || 18;
+      return this.drive.level >= cost;
+    }
+
+    consumeDash() {
+      const cost = this.cfg.DASH_COST || 18;
+      if (this.drive.level < cost) {
+        return false;
+      }
+      this.drive.level = Math.max(0, this.drive.level - cost);
+      this._updateFlags(this.drive);
+      return true;
+    }
+
     update(dt, state) {
       const s = state || {};
       const isMoving = Boolean(s.isMoving);

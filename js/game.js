@@ -661,6 +661,9 @@
           } else if (key === "c") {
             event.preventDefault();
             this.environment.tracker.stopTrace(false);
+          } else if (key === "e" || key === "f") {
+            event.preventDefault();
+            this._triggerDash();
           } else if (key === "x") {
             event.preventDefault();
             this.environment.tracker.clearCompletedTerritories();
@@ -829,6 +832,32 @@
       const bar = fillEl.parentElement;
       if (bar) {
         bar.setAttribute("aria-valuenow", String(data.pct));
+      }
+    }
+
+    _triggerDash() {
+      const player = this.environment.player;
+      const battery = this.environment.battery;
+      if (player.dashCooldownTimer > 0) {
+        this.sound.playHover();
+        return;
+      }
+      if (!battery.canDash()) {
+        this.sound.playInvalid();
+        this.environment.tracker._showToast(
+          `NEED ${this.config.BATTERY.DASH_COST}% DRIVE TO DASH`,
+          "error",
+          1.4
+        );
+        return;
+      }
+      const inp = this._getMoveInput();
+      const dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+      const dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+      if (player.triggerDash(dx, dy)) {
+        battery.consumeDash();
+        this.sound.playDash();
+        this.environment.shakeMag = Math.max(this.environment.shakeMag, 3.6);
       }
     }
 

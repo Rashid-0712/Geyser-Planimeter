@@ -54,6 +54,10 @@
         }
       };
 
+      this.environment.onVentErupt = () => {
+        this.sound.playEruption();
+      };
+
       this.environment.tracker.onStep = () => {
         this.sound.playStep();
       };

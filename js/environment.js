@@ -53,11 +53,13 @@
       this.fissures = [];
       this.wisps = [];
 
-      // Dynamic particle systems
+      // Dynamic particle systems & temporary steam obstacles
       this.steamPuffs = [];
       this.bubbles = [];
       this.droplets = [];
       this.rings = [];
+      this.steamObstacles = [];
+      this.onVentErupt = null; // callback(vent)
 
       // Pointer state in logical world coordinates
       this.pointer = { x: this.width * 0.5, y: this.height * 0.5, active: false };
@@ -92,6 +94,7 @@
       this.bubbles = [];
       this.droplets = [];
       this.rings = [];
+      this.steamObstacles = [];
       this.shakeMag = 0;
       this.hoveredVent = null;
 
@@ -273,9 +276,11 @@
           y: pos.y,
           radius,
           apronPoints,
+          active: count < 3 || idx !== count - 1, // Keep one dormant vent on 3+ vent basins
           cycle,
           offset: (idx / count) * cycle + rng() * 1.2,
           phaseName: "CALM",
+          prevPhaseName: "CALM",
           intensity: 0,
           progress: 0,
           steamTimer: 0,
@@ -730,6 +735,29 @@
 
       // Update each geyser vent pressure cycle and particle emitters
       for (const vent of this.vents) {
+        if (vent.active === false) {
+          vent.phaseName = "INACTIVE";
+          vent.intensity = 0.04;
+          vent.progress = 0;
+          vent.steamTimer += dt * 0.9;
+          while (vent.steamTimer >= 1) {
+            vent.steamTimer -= 1;
+            this.steamPuffs.push({
+              x: vent.x + (Math.random() - 0.5) * vent.radius * 0.5,
+              y: vent.y - 4,
+              vx: 6 + (Math.random() - 0.5) * 8,
+              vy: -(12 + Math.random() * 10),
+              r: 7 + Math.random() * 7,
+              grow: 10,
+              life: 0,
+              maxLife: 1.5,
+              alpha: 0.07,
+              warm: false,
+            });
+          }
+          continue;
+        }
+
         const norm = ((this.time + vent.offset) % vent.cycle) / vent.cycle;
         vent.progress = norm;
 
@@ -755,8 +783,28 @@
           intensity = (1 - p) * (1 - p) * 0.78 + 0.08;
         }
 
+        vent.prevPhaseName = vent.phaseName;
         vent.phaseName = phaseName;
         vent.intensity = intensity;
+
+        // Spawn temporary steam obstacle cloud when a vent begins erupting
+        if (phaseName === "ERUPT" && vent.prevPhaseName !== "ERUPT") {
+          const ang = Math.random() * Math.PI * 2;
+          this.steamObstacles.push({
+            x: vent.x + Math.cos(ang) * (vent.radius + 26),
+            y: vent.y + Math.sin(ang) * (vent.radius + 26),
+            vx: Math.cos(ang) * 14,
+            vy: Math.sin(ang) * 14,
+            radius: 34,
+            maxRadius: 56,
+            life: 0,
+            duration: 3.8,
+          });
+          if (typeof this.onVentErupt === "function") {
+            this.onVentErupt(vent);
+          }
+        }
+
         if (phaseName === "ERUPT" && intensity > peakActiveIntensity) {
           peakActiveIntensity = intensity;
         }
@@ -879,6 +927,34 @@
           this.rings.splice(i, 1);
         }
       }
+
+      // Update temporary steam obstacles & apply gentle pushback to the rig
+      for (let i = this.steamObstacles.length - 1; i >= 0; i--) {
+        const ob = this.steamObstacles[i];
+        ob.life += dt;
+        if (ob.life >= ob.duration) {
+          this.steamObstacles.splice(i, 1);
+          continue;
+        }
+        ob.x += ob.vx * dt;
+        ob.y += ob.vy * dt;
+        ob.vx *= Math.exp(-0.9 * dt);
+        ob.vy *= Math.exp(-0.9 * dt);
+        const t = ob.life / ob.duration;
+        ob.radius = 28 + Math.sin(Math.min(1, t) * Math.PI) * (ob.maxRadius - 28);
+
+        if (this.player) {
+          const dx = this.player.x - ob.x;
+          const dy = this.player.y - ob.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < ob.radius + this.player.radius) {
+            const safe = Math.max(0.001, dist);
+            this.player.inSteamWarning = true;
+            this.player.vx += (dx / safe) * 190 * dt;
+            this.player.vy += (dy / safe) * 190 * dt;
+          }
+        }
+      }
     }
 
     render(ctx) {
@@ -917,8 +993,9 @@
       // Layer 7: Articulated brass Planimeter Rig & spinning boundary wheel
       this.player.render(ctx, this.level.accent);
 
-      // Layer 8: Active geyser vertical plumes
+      // Layer 8: Active geyser vertical plumes & temporary steam obstacles
       this._drawPlumes(ctx);
+      this._drawSteamObstacles(ctx);
 
       // Layer 9: Billowing steam puffs & mineral droplets
       this._drawSteamPuffs(ctx);
@@ -1067,6 +1144,28 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
+        // Pre-eruption visual warning ring & exclamation indicator during SURGE
+        if (vent.active === false) {
+          ctx.font = '700 9px ui-monospace, "Cascadia Mono", Consolas, monospace';
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(152, 174, 185, 0.72)";
+          ctx.fillText("DORMANT", 0, vent.radius * 2.38 + 12);
+        } else if (vent.phaseName === "SURGE") {
+          const warnPulse = 0.55 + Math.sin(this.time * 16) * 0.4;
+          ctx.beginPath();
+          ctx.setLineDash([7, 5]);
+          ctx.arc(0, 0, vent.radius * 2.45, this.time * 1.8, this.time * 1.8 + Math.PI * 2);
+          ctx.strokeStyle = `rgba(255, 132, 68, ${warnPulse.toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '700 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+          ctx.textAlign = "center";
+          ctx.fillStyle = `rgba(255, 179, 92, ${Math.min(1, warnPulse + 0.15).toFixed(3)})`;
+          ctx.fillText("!", 0, -vent.radius * 1.9);
+        }
+
         // Hover highlight ring (or captured golden ring when enclosed inside a traced loop)
         const isCaptured = this.tracker.capturedVentIds.has(vent.id);
         if (isCaptured) {
@@ -1155,6 +1254,32 @@
         ctx.closePath();
         ctx.fillStyle = pg;
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawSteamObstacles(ctx) {
+      if (this.steamObstacles.length === 0) return;
+      ctx.save();
+      for (const ob of this.steamObstacles) {
+        const t = ob.life / ob.duration;
+        const alpha = Math.sin(Math.min(1, t) * Math.PI) * 0.46;
+        const g = ctx.createRadialGradient(ob.x, ob.y, 4, ob.x, ob.y, ob.radius);
+        g.addColorStop(0, `rgba(240, 248, 250, ${alpha.toFixed(3)})`);
+        g.addColorStop(0.65, `rgba(182, 222, 228, ${(alpha * 0.65).toFixed(3)})`);
+        g.addColorStop(1, "rgba(182, 222, 228, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ob.x, ob.y, ob.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.setLineDash([5, 6]);
+        ctx.strokeStyle = `rgba(255, 178, 108, ${(alpha * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(ob.x, ob.y, ob.radius * 0.88, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.restore();
     }

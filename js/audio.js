@@ -169,6 +169,11 @@
       this._tone(220, 520, 0.14, 0.055, "triangle", 0);
       this._tone(440, 260, 0.12, 0.035, "sine", 0.06);
     }
+
+    playEruption() {
+      this._steamBurst(0.38, 0.045, 720);
+      this._tone(110, 68, 0.34, 0.05, "sawtooth", 0);
+    }
   }
 
   GP.UISound = UISound;

@@ -269,14 +269,17 @@
         const isLevel1 = level.id === "basin-01";
         const isLevel2 = level.id === "basin-02";
         const isLevel4 = level.id === "basin-04";
+        const isLevel5 = level.id === "basin-05";
         const baseCycle = isLevel1
           ? 12.0
           : isLevel2
             ? 6.8
-            : isLevel4
-              ? 4.8
-              : Math.max(4.6, 9.2 - (level.tempC - 80) * 0.025);
-        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.2);
+            : isLevel5
+              ? 4.2
+              : isLevel4
+                ? 4.8
+                : Math.max(4.6, 9.2 - (level.tempC - 80) * 0.025);
+        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.1);
 
         // Irregular organic sinter apron outline
         const apronPoints = [];
@@ -356,6 +359,7 @@
       const spots = [
         { col: 7, row: 2 },
         { col: 16, row: 2 },
+        { col: 12, row: 5 },
         { col: 8, row: 9 },
         { col: 17, row: 8 },
       ];
@@ -871,7 +875,8 @@
         // Spawn temporary steam obstacle cloud(s) when a vent begins erupting
         if (phaseName === "ERUPT" && vent.prevPhaseName !== "ERUPT") {
           const isAdvanced = this.level && this.level.id !== "basin-01";
-          const cloudCount = isAdvanced ? 2 : 1;
+          const isInferno = this.level && this.level.id === "basin-05";
+          const cloudCount = isInferno ? 3 : isAdvanced ? 2 : 1;
           for (let k = 0; k < cloudCount; k++) {
             const ang = Math.random() * Math.PI * 2;
             const speed = isAdvanced ? 26 + Math.random() * 14 : 14;

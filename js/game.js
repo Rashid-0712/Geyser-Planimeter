@@ -1070,10 +1070,16 @@
       this.isMouseDragging = false;
       this.dragMoved = false;
 
+      const isFinalInferno = this.selectedLevel.id === "basin-05";
       const idx = this.levels.findIndex((l) => l.id === this.selectedLevel.id);
-      const nextLevel = idx >= 0 && idx + 1 < this.levels.length ? this.levels[idx + 1] : null;
+      const nextLevel =
+        !isFinalInferno && idx >= 0 && idx + 1 < this.levels.length
+          ? this.levels[idx + 1]
+          : null;
       let unlockMsg = "";
-      if (nextLevel && !this.unlockedIds.has(nextLevel.id)) {
+      if (isFinalInferno) {
+        unlockMsg = "CONGRATULATIONS! Final Inferno cleared — all 5 basins surveyed!";
+      } else if (nextLevel && !this.unlockedIds.has(nextLevel.id)) {
         this.unlockedIds.add(nextLevel.id);
         this._buildLevelCards();
         this._syncSelectedLevelUI();

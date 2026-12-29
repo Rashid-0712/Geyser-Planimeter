@@ -22,14 +22,28 @@
             <span id="hud-level" class="hud-value hud-accent">01 · Silica Terrace</span>
           </span>
           <span class="hud-chip">
-            <span class="hud-label">STATE</span>
-            <span id="hud-state" class="hud-value">PLAYING</span>
-          </span>
-          <span class="hud-chip">
             <span class="hud-label">TIME</span>
             <span id="hud-time" class="hud-value">00:00.0</span>
           </span>
         </div>
+
+        <div class="hud-group hud-center" aria-label="Dual Battery Gauges">
+          <div id="batt-drive-chip" class="battery-chip">
+            <span class="hud-label">DRIVE</span>
+            <div class="battery-track" role="progressbar" aria-label="Drive battery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div id="batt-drive-fill" class="battery-fill battery-fill-drive" style="width: 100%"></div>
+            </div>
+            <span id="batt-drive-pct" class="battery-pct">100%</span>
+          </div>
+          <div id="batt-trace-chip" class="battery-chip">
+            <span class="hud-label">TRACE</span>
+            <div class="battery-track" role="progressbar" aria-label="Trace battery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div id="batt-trace-fill" class="battery-fill battery-fill-trace" style="width: 100%"></div>
+            </div>
+            <span id="batt-trace-pct" class="battery-pct">100%</span>
+          </div>
+        </div>
+
         <div class="hud-group hud-right">
           <button id="btn-pause" class="btn btn-icon" type="button" title="Pause (P / Esc)" aria-label="Pause game">
             II
@@ -265,6 +279,8 @@
   <script src="js/grid.js" defer></script>
   <script src="js/player.js" defer></script>
   <script src="js/tracker.js" defer></script>
+  <script src="js/area.js" defer></script>
+  <script src="js/battery.js" defer></script>
   <script src="js/menu.js" defer></script>
   <script src="js/environment.js" defer></script>
   <script src="js/states.js" defer></script>

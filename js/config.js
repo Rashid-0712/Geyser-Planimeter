@@ -50,6 +50,20 @@
       GAME_OVER: "GAME_OVER",
     }),
 
+    // Dual independent battery system for the planimeter rig & boundary tracker
+    BATTERY: Object.freeze({
+      MAX: 100,
+      LOW_THRESHOLD: 25,
+      CRITICAL_THRESHOLD: 10,
+      DRIVE_DRAIN_PER_SEC: 9.5, // %/s while moving the rig
+      PRECISION_DRAIN_MULT: 1.35, // extra load while holding Shift
+      DRIVE_REGEN_PER_SEC: 14.0, // %/s while parked/idle
+      POOL_REGEN_BONUS: 1.25, // bonus recharge inside warm mineral pools
+      TRACE_DRAIN_PER_SEC: 11.5, // %/s while boundary tracing is active
+      TRACE_DRAIN_PER_CELL: 1.5, // % cost per newly traced cell
+      TRACE_REGEN_PER_SEC: 16.0, // %/s while not tracing
+    }),
+
     // Player planimeter rig physics & geometry
     PLAYER: Object.freeze({
       RADIUS: 15,

@@ -133,6 +133,91 @@ body {
   color: var(--accent-brass-bright);
 }
 
+/* Dual Battery Gauges */
+.hud-center {
+  gap: 10px;
+}
+
+.battery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.battery-track {
+  position: relative;
+  width: 78px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(6, 12, 18, 0.78);
+  border: 1px solid rgba(182, 214, 224, 0.22);
+  overflow: hidden;
+}
+
+.battery-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 90ms linear, background-color 180ms ease;
+}
+
+.battery-fill-drive {
+  background: linear-gradient(90deg, #c97f36 0%, #f0be7a 100%);
+}
+
+.battery-fill-trace {
+  background: linear-gradient(90deg, #2ea89c 0%, #6cd6ce 100%);
+}
+
+.battery-pct {
+  min-width: 34px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.battery-chip.is-regen .battery-pct {
+  color: var(--accent-teal-bright);
+}
+
+.battery-chip.is-low {
+  border-color: rgba(232, 122, 61, 0.72);
+  box-shadow: 0 0 12px rgba(232, 122, 61, 0.26);
+}
+
+.battery-chip.is-low .battery-fill {
+  background: linear-gradient(90deg, #c84b2e 0%, #f09c51 100%);
+}
+
+.battery-chip.is-low .battery-pct {
+  color: #ffb36b;
+}
+
+.battery-chip.is-critical {
+  border-color: rgba(255, 88, 72, 0.9);
+  animation: batteryPulse 0.72s ease-in-out infinite;
+}
+
+.battery-chip.is-critical .battery-fill {
+  background: linear-gradient(90deg, #b8291f 0%, #ff6b5a 100%);
+}
+
+.battery-chip.is-critical .battery-pct {
+  color: #ff8e80;
+}
+
+@keyframes batteryPulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(255, 88, 72, 0); }
+  50% { box-shadow: 0 0 16px rgba(255, 88, 72, 0.55); }
+}
+
 /* Debug readout */
 .debug-overlay {
   position: absolute;

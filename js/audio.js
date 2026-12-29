@@ -158,6 +158,11 @@
       this._tone(260, 210, 0.18, 0.055, "sawtooth", 0);
       this._tone(195, 145, 0.32, 0.055, "sawtooth", 0.12);
     }
+
+    playLowBattery() {
+      this._tone(880, 740, 0.08, 0.04, "square", 0);
+      this._tone(660, 580, 0.09, 0.035, "square", 0.11);
+    }
   }
 
   GP.UISound = UISound;

@@ -62,10 +62,45 @@
         this.environment.shakeMag = Math.max(this.environment.shakeMag, 2.4);
       };
       this.environment.tracker.onLoopComplete = () => {
-        this.sound.playCapture();
+        const evalRes = this.environment.areaCalc.evaluateTotal(
+          this.environment.tracker.completedLoops,
+          this.selectedLevel
+        );
+        if (evalRes.passed) {
+          this.sound.playSuccess();
+        } else {
+          this.sound.playCapture();
+        }
       };
       this.environment.tracker.onCancel = () => {
         this.sound.playBack();
+      };
+
+      this.environment.battery.onLowWarning = (cellName, pct) => {
+        this.sound.playLowBattery();
+        const label = cellName === "drive" ? "DRIVE" : "TRACE";
+        this.environment.tracker._showToast(
+          `LOW ${label} BATTERY (${pct}%)`,
+          "error",
+          1.9
+        );
+      };
+      this.environment.battery.onDepleted = (cellName) => {
+        this.sound.playInvalid();
+        if (cellName === "trace" && this.environment.tracker.isTracing) {
+          this.environment.tracker.stopTrace(true);
+          this.environment.tracker._showToast(
+            "TRACE BATTERY DEPLETED · RECHARGING",
+            "error",
+            2.2
+          );
+        } else if (cellName === "drive") {
+          this.environment.tracker._showToast(
+            "DRIVE BATTERY DEPLETED · RECHARGING",
+            "error",
+            2.2
+          );
+        }
       };
 
       // Timing and diagnostics
@@ -97,8 +132,14 @@
 
         hudLayer: document.getElementById("hud-layer"),
         hudLevel: document.getElementById("hud-level"),
-        hudState: document.getElementById("hud-state"),
         hudTime: document.getElementById("hud-time"),
+
+        battDriveChip: document.getElementById("batt-drive-chip"),
+        battDriveFill: document.getElementById("batt-drive-fill"),
+        battDrivePct: document.getElementById("batt-drive-pct"),
+        battTraceChip: document.getElementById("batt-trace-chip"),
+        battTraceFill: document.getElementById("batt-trace-fill"),
+        battTracePct: document.getElementById("batt-trace-pct"),
 
         debugOverlay: document.getElementById("debug-overlay"),
         dbgState: document.getElementById("dbg-state"),
@@ -761,8 +802,34 @@
 
     _updateHud() {
       this.dom.hudLevel.textContent = formatLevelLabel(this.selectedLevel);
-      this.dom.hudState.textContent = this.stateManager.currentName || "";
       this.dom.hudTime.textContent = formatTime(this.runTime);
+
+      const snap = this.environment.battery.getSnapshot();
+      this._syncBatteryGauge(
+        this.dom.battDriveChip,
+        this.dom.battDriveFill,
+        this.dom.battDrivePct,
+        snap.drive
+      );
+      this._syncBatteryGauge(
+        this.dom.battTraceChip,
+        this.dom.battTraceFill,
+        this.dom.battTracePct,
+        snap.trace
+      );
+    }
+
+    _syncBatteryGauge(chipEl, fillEl, pctEl, data) {
+      if (!chipEl || !fillEl || !pctEl) return;
+      fillEl.style.width = `${data.pct}%`;
+      pctEl.textContent = `${data.pct}%`;
+      chipEl.classList.toggle("is-low", data.low && !data.critical);
+      chipEl.classList.toggle("is-critical", data.critical);
+      chipEl.classList.toggle("is-regen", data.regenerating && !data.low);
+      const bar = fillEl.parentElement;
+      if (bar) {
+        bar.setAttribute("aria-valuenow", String(data.pct));
+      }
     }
 
     _getMoveInput() {

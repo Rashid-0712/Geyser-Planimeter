@@ -74,6 +74,10 @@
       // Core boundary tracking & closed-loop territory capture engine
       this.tracker = new GP.BoundaryTracker(this.grid, fieldConfig);
 
+      // Accurate territory area calculator & dual battery system
+      this.areaCalc = new GP.AreaCalculator(fieldConfig);
+      this.battery = new GP.BatterySystem(GP.CONFIG.BATTERY);
+
       // Offscreen static cache for smooth 60 fps rendering
       this.staticCanvas = document.createElement("canvas");
       this.staticCanvas.width = this.width;
@@ -98,6 +102,7 @@
       this.grid.targetAreaLabel = level.targetArea || "";
       this.grid.tracingActive = false;
       this.tracker.reset();
+      this.battery.reset();
       const startCell = this.grid.getCell(this.grid.marker.col, this.grid.marker.row);
       this.player.reset(
         startCell ? startCell.cx : this.field.LEFT + 66,
@@ -673,12 +678,30 @@
       this.time += dt;
       this.grid.update(dt);
       if (this.level) {
-        this.player.update(dt, input, this.vents, this.pools, this.field);
+        const allowMove = this.battery.canMove();
+        const effectiveInput = allowMove
+          ? input
+          : { up: false, down: false, left: false, right: false, precision: false };
+        this.player.update(dt, effectiveInput, this.vents, this.pools, this.field);
         const cellChanged = this.grid.syncMarkerToWorld(this.player.x, this.player.y);
         if (this.tracker.isTracing && this.tracker.traceSource === "rig" && cellChanged) {
           const cell = this.grid.getCell(this.grid.marker.col, this.grid.marker.row);
-          this.tracker.traceToCell(cell, this.vents);
+          const stepRes = this.tracker.traceToCell(cell, this.vents);
+          if (stepRes.action === "step") {
+            this.battery.consumeTraceStep();
+          }
         }
+
+        const isMoving =
+          allowMove &&
+          Boolean(input && (input.up || input.down || input.left || input.right));
+        this.battery.update(dt, {
+          isMoving,
+          isPrecision: Boolean(input && input.precision),
+          isTracing: this.tracker.isTracing,
+          inPool: this.player.inPool,
+        });
+
         this.grid.tracingActive = this.tracker.isTracing;
         this.tracker.update(dt);
       }

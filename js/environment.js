@@ -268,12 +268,15 @@
         const radius = 21 + rng() * 5;
         const isLevel1 = level.id === "basin-01";
         const isLevel2 = level.id === "basin-02";
+        const isLevel4 = level.id === "basin-04";
         const baseCycle = isLevel1
           ? 12.0
           : isLevel2
             ? 6.8
-            : Math.max(5.0, 9.2 - (level.tempC - 80) * 0.025);
-        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.4);
+            : isLevel4
+              ? 4.8
+              : Math.max(4.6, 9.2 - (level.tempC - 80) * 0.025);
+        const cycle = baseCycle + (rng() - 0.5) * (isLevel1 ? 1.0 : 1.2);
 
         // Irregular organic sinter apron outline
         const apronPoints = [];
@@ -352,8 +355,9 @@
       // Spread beacons across distinct, accessible walkable cells
       const spots = [
         { col: 7, row: 2 },
-        { col: 16, row: 5 },
-        { col: 9, row: 9 },
+        { col: 16, row: 2 },
+        { col: 8, row: 9 },
+        { col: 17, row: 8 },
       ];
       for (let i = 0; i < Math.min(required, spots.length); i++) {
         let { col, row } = spots[i];

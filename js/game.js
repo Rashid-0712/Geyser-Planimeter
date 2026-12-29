@@ -26,9 +26,8 @@
       this.STATES = this.config.STATES;
       this.levels = this.config.LEVELS;
       this.selectedLevel = this.levels[0];
-      this.unlockedIds = new Set(
-        this.levels.filter((l) => l.unlocked).map((l) => l.id)
-      );
+      this.storageKey = "geyser_planimeter_unlocked_v1";
+      this.unlockedIds = this._loadProgress();
       this.lastEvaluation = null;
 
       this.dom = this._cacheDom();
@@ -361,9 +360,13 @@
           card.setAttribute("aria-disabled", "true");
         }
 
+        const lockIconSvg = isUnlocked
+          ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>`
+          : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`;
+
         const lockOverlay = isUnlocked
-          ? ""
-          : `<span class="lock-tag" aria-hidden="true">LOCKED</span>`;
+          ? `<span class="unlock-tag" aria-hidden="true" title="Unlocked">${lockIconSvg}</span>`
+          : `<span class="lock-tag" aria-hidden="true">${lockIconSvg} LOCKED</span>`;
 
         card.innerHTML = `
           <div class="level-preview">
@@ -1101,6 +1104,39 @@
       }
     }
 
+    _loadProgress() {
+      const unlocked = new Set(["basin-01"]);
+      try {
+        const raw = global.localStorage && global.localStorage.getItem(this.storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            for (const id of parsed) {
+              if (this.levels.some((l) => l.id === id)) {
+                unlocked.add(id);
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Fallback to only basin-01 unlocked if storage is unavailable
+      }
+      return unlocked;
+    }
+
+    _saveProgress() {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(
+            this.storageKey,
+            JSON.stringify(Array.from(this.unlockedIds))
+          );
+        }
+      } catch (_) {
+        // Ignore storage write errors
+      }
+    }
+
     _completeCurrentLevel(evalRes) {
       this.keysHeld.clear();
       this.isMouseDragging = false;
@@ -1112,11 +1148,16 @@
         !isFinalInferno && idx >= 0 && idx + 1 < this.levels.length
           ? this.levels[idx + 1]
           : null;
-      let unlockMsg = "";
+
       if (isFinalInferno) {
-        unlockMsg = "CONGRATULATIONS! Final Inferno cleared — all 5 basins surveyed!";
-      } else if (nextLevel && !this.unlockedIds.has(nextLevel.id)) {
+        this.stateManager.transition(this.STATES.GAME_OVER);
+        return;
+      }
+
+      let unlockMsg = "";
+      if (nextLevel && !this.unlockedIds.has(nextLevel.id)) {
         this.unlockedIds.add(nextLevel.id);
+        this._saveProgress();
         this._buildLevelCards();
         this._syncSelectedLevelUI();
         unlockMsg = `Unlocked Basin ${nextLevel.code} · ${nextLevel.name}!`;
@@ -1139,11 +1180,10 @@
     advanceToNextLevel() {
       const idx = this.levels.findIndex((l) => l.id === this.selectedLevel.id);
       const nextLevel = idx >= 0 && idx + 1 < this.levels.length ? this.levels[idx + 1] : null;
-      if (!nextLevel) {
+      if (!nextLevel || !this.unlockedIds.has(nextLevel.id)) {
         this.openLevelSelect();
         return;
       }
-      this.unlockedIds.add(nextLevel.id);
       this.selectedLevel = nextLevel;
       this._buildLevelCards();
       this._syncSelectedLevelUI();

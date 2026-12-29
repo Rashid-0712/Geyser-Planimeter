@@ -78,7 +78,21 @@
           this.selectedLevel
         );
         this.lastEvaluation = evalRes;
-        if (evalRes.passed) {
+
+        // Level 2+ requires multiple territory loops OR enclosing at least one vent
+        const needsMultiLoop =
+          this.selectedLevel.id !== "basin-01" &&
+          evalRes.loopCount < 2 &&
+          evalRes.ventsCaptured < 1;
+
+        if (evalRes.passed && needsMultiLoop) {
+          this.sound.playCapture();
+          this.environment.tracker._showToast(
+            `AREA MET! TRACE 1 MORE TERRITORY OR ENCLOSE A VENT`,
+            "info",
+            2.8
+          );
+        } else if (evalRes.passed) {
           this.sound.playSuccess();
           this._completeCurrentLevel(evalRes);
         } else {

@@ -800,19 +800,24 @@
         vent.phaseName = phaseName;
         vent.intensity = intensity;
 
-        // Spawn temporary steam obstacle cloud when a vent begins erupting
+        // Spawn temporary steam obstacle cloud(s) when a vent begins erupting
         if (phaseName === "ERUPT" && vent.prevPhaseName !== "ERUPT") {
-          const ang = Math.random() * Math.PI * 2;
-          this.steamObstacles.push({
-            x: vent.x + Math.cos(ang) * (vent.radius + 26),
-            y: vent.y + Math.sin(ang) * (vent.radius + 26),
-            vx: Math.cos(ang) * 14,
-            vy: Math.sin(ang) * 14,
-            radius: 34,
-            maxRadius: 56,
-            life: 0,
-            duration: 3.8,
-          });
+          const isAdvanced = this.level && this.level.id !== "basin-01";
+          const cloudCount = isAdvanced ? 2 : 1;
+          for (let k = 0; k < cloudCount; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const speed = isAdvanced ? 26 + Math.random() * 14 : 14;
+            this.steamObstacles.push({
+              x: vent.x + Math.cos(ang) * (vent.radius + 26),
+              y: vent.y + Math.sin(ang) * (vent.radius + 26),
+              vx: Math.cos(ang) * speed,
+              vy: Math.sin(ang) * speed,
+              radius: 34,
+              maxRadius: isAdvanced ? 60 : 56,
+              life: 0,
+              duration: isAdvanced ? 2.9 : 3.8,
+            });
+          }
           if (typeof this.onVentErupt === "function") {
             this.onVentErupt(vent);
           }

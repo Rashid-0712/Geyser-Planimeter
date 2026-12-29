@@ -1044,6 +1044,7 @@
             this.player.inSteamWarning = true;
             this.player.vx += (dx / safe) * 190 * dt;
             this.player.vy += (dy / safe) * 190 * dt;
+            this.player._resolveFieldCollisions(this.field);
           }
         }
       }

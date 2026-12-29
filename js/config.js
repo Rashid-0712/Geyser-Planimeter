@@ -76,8 +76,8 @@
       DASH_SPEED: 620, // px/s during high-speed dash
       DASH_DURATION: 0.22, // seconds
       DASH_COOLDOWN: 1.55, // seconds before next dash
-      ACCEL: 1350, // px/s²
-      DRAG: 10.5, // damping rate when coasting
+      ACCEL: 1750, // px/s²
+      DRAG: 12.0, // damping rate when coasting
       POOL_SPEED_FACTOR: 0.68, // viscous slow inside mineral pools
       WHEEL_RADIUS: 11,
       ARM_UPPER: 610, // articulated brass pole arm reach

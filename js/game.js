@@ -178,6 +178,10 @@
         hudLayer: document.getElementById("hud-layer"),
         hudLevel: document.getElementById("hud-level"),
         hudTime: document.getElementById("hud-time"),
+        hudArea: document.getElementById("hud-area"),
+        hudPressureChip: document.getElementById("hud-pressure-chip"),
+        hudPressure: document.getElementById("hud-pressure"),
+        hudObjective: document.getElementById("hud-objective"),
 
         battDriveChip: document.getElementById("batt-drive-chip"),
         battDriveFill: document.getElementById("batt-drive-fill"),
@@ -912,6 +916,35 @@
     _updateHud() {
       this.dom.hudLevel.textContent = formatLevelLabel(this.selectedLevel);
       this.dom.hudTime.textContent = formatTime(this.runTime);
+
+      // Area progress
+      const evalRes = this.environment.areaCalc.evaluateTotal(
+        this.environment.tracker.completedLoops,
+        this.selectedLevel
+      );
+      this.dom.hudArea.textContent = `${evalRes.totalAreaSqM} / ${evalRes.targetSqM} m²`;
+
+      // Peak active geyser pressure status
+      let peakPhase = "CALM";
+      const rank = { INACTIVE: 0, CALM: 1, COOL: 2, SIMMER: 3, SURGE: 4, ERUPT: 5 };
+      for (const v of this.environment.vents) {
+        if ((rank[v.phaseName] || 0) > (rank[peakPhase] || 0)) {
+          peakPhase = v.phaseName;
+        }
+      }
+      this.dom.hudPressure.textContent = peakPhase;
+      this.dom.hudPressureChip.classList.toggle("hud-pressure-surge", peakPhase === "SURGE");
+      this.dom.hudPressureChip.classList.toggle("hud-pressure-erupt", peakPhase === "ERUPT");
+
+      // Objective indicator
+      const beacons = this.environment.getBeaconStatus();
+      if (beacons.total > 0) {
+        this.dom.hudObjective.textContent = `BEACONS ${beacons.active}/${beacons.total}`;
+      } else if (this.selectedLevel.id !== "basin-01") {
+        this.dom.hudObjective.textContent = `LOOPS ${evalRes.loopCount}/2`;
+      } else {
+        this.dom.hudObjective.textContent = `LOOPS ${evalRes.loopCount}`;
+      }
 
       const snap = this.environment.battery.getSnapshot();
       this._syncBatteryGauge(

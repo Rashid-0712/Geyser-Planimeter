@@ -89,12 +89,39 @@ body {
   position: absolute;
   inset: 0 0 auto 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 18px 0;
   transition: opacity 180ms ease, visibility 180ms ease;
   pointer-events: none;
   z-index: 15;
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.hud-subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-chip-sm {
+  padding: 3px 10px;
+}
+
+.hud-pressure-surge {
+  border-color: rgba(232, 122, 61, 0.72);
+  color: #ffb36b;
+}
+
+.hud-pressure-erupt {
+  border-color: rgba(255, 88, 72, 0.85);
+  color: #ff8e80;
 }
 
 .hud-group {

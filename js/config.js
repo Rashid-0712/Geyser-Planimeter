@@ -61,9 +61,9 @@
       THERMAL_LOAD_MULT: 1.35, // extra drain inside erupting steam zones
       DRIVE_REGEN_PER_SEC: 10.5, // %/s while parked/idle
       POOL_REGEN_BONUS: 1.3, // bonus recharge inside warm mineral pools
-      TRACE_DRAIN_PER_SEC: 12.5, // %/s while boundary tracing is active
-      TRACE_DRAIN_PER_CELL: 1.8, // % cost per newly traced cell
-      TRACE_REGEN_PER_SEC: 14.0, // %/s while not tracing
+      TRACE_DRAIN_PER_SEC: 3.0, // %/s while boundary tracing is active
+      TRACE_DRAIN_PER_CELL: 0.0, // % cost per newly traced cell
+      TRACE_REGEN_PER_SEC: 18.0, // %/s while not tracing
       DASH_COST: 26, // % DRIVE battery consumed per high-speed dash
       DASH_FATIGUE_STEP: 6, // extra % cost for rapid chained dashes
     }),

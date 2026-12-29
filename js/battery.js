@@ -127,7 +127,7 @@
 
       // 2. Trace Battery (Boundary Scanner)
       if (isTracing) {
-        const rate = this.cfg.TRACE_DRAIN_PER_SEC || 11.5;
+        const rate = this.cfg.TRACE_DRAIN_PER_SEC || 3.0;
         this.trace.level = Math.max(0, this.trace.level - rate * dt);
         this.trace.draining = true;
         this.trace.regenerating = false;

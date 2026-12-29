@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Geyser Planimeter — Geothermal survey game with animated HTML5 Canvas main menu, instructions, level selection, and 2D geyser environment." />
+  <meta name="description"
+    content="Geyser Planimeter — Geothermal survey game with animated HTML5 Canvas main menu, instructions, level selection, and 2D geyser environment." />
   <title>Geyser Planimeter</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
+
 <body>
   <main id="viewport" class="viewport" aria-label="Geyser Planimeter game viewport">
     <div id="game-container" class="game-container">
@@ -31,14 +34,16 @@
           <div class="hud-group hud-center" aria-label="Dual Battery Gauges">
             <div id="batt-drive-chip" class="battery-chip">
               <span class="hud-label">DRIVE</span>
-              <div class="battery-track" role="progressbar" aria-label="Drive battery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div class="battery-track" role="progressbar" aria-label="Drive battery" aria-valuemin="0"
+                aria-valuemax="100" aria-valuenow="100">
                 <div id="batt-drive-fill" class="battery-fill battery-fill-drive" style="width: 100%"></div>
               </div>
               <span id="batt-drive-pct" class="battery-pct">100%</span>
             </div>
             <div id="batt-trace-chip" class="battery-chip">
               <span class="hud-label">TRACE</span>
-              <div class="battery-track" role="progressbar" aria-label="Trace battery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div class="battery-track" role="progressbar" aria-label="Trace battery" aria-valuemin="0"
+                aria-valuemax="100" aria-valuenow="100">
                 <div id="batt-trace-fill" class="battery-fill battery-fill-trace" style="width: 100%"></div>
               </div>
               <span id="batt-trace-pct" class="battery-pct">100%</span>
@@ -98,13 +103,16 @@
             <span class="status-dot" aria-hidden="true"></span>
             <span id="menu-selected-pill">Basin 01 · Silica Terrace</span>
           </span>
-          <button id="btn-sound" class="btn btn-icon btn-sound" type="button" aria-label="Toggle sound effects" aria-pressed="false" title="Toggle Sound">
-            <svg id="icon-sound-on" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button id="btn-sound" class="btn btn-icon btn-sound" type="button" aria-label="Toggle sound effects"
+            aria-pressed="false" title="Toggle Sound">
+            <svg id="icon-sound-on" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
-            <svg id="icon-sound-off" class="is-hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg id="icon-sound-off" class="is-hidden" width="17" height="17" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <line x1="23" y1="9" x2="17" y2="15"></line>
               <line x1="17" y1="9" x2="23" y2="15"></line>
@@ -133,7 +141,8 @@
             <span class="divider-line"></span>
           </div>
 
-          <p class="subtitle">Chart rising steam basins, calibrate pressure contours, and master every volcanic vent.</p>
+          <p class="subtitle">Chart rising steam basins, calibrate pressure contours, and master every volcanic vent.
+          </p>
 
           <nav class="menu-actions" aria-label="Main Menu">
             <button id="btn-play" class="btn btn-menu btn-play" type="button">
@@ -147,7 +156,8 @@
 
             <button id="btn-levels" class="btn btn-menu btn-levels" type="button">
               <span class="btn-icon-lead" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
                   <polyline points="2 12 12 17 22 12"></polyline>
                   <polyline points="2 17 12 22 22 17"></polyline>
@@ -158,7 +168,8 @@
 
             <button id="btn-instructions" class="btn btn-menu btn-instructions" type="button">
               <span class="btn-icon-lead" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
                   <line x1="12" y1="16" x2="12" y2="12"></line>
                   <line x1="12" y1="8" x2="12.01" y2="8"></line>
@@ -181,27 +192,31 @@
       </section>
 
       <!-- Instructions Modal -->
-      <section id="overlay-instructions" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-heading">
+      <section id="overlay-instructions" class="overlay overlay-modal hidden" role="dialog" aria-modal="true"
+        aria-labelledby="instructions-heading">
         <div class="panel panel-wide">
           <div class="panel-header">
             <div>
               <p class="eyebrow">FIELD MANUAL</p>
               <h2 id="instructions-heading" class="panel-heading">Instructions</h2>
             </div>
-            <button id="btn-close-instructions" class="btn btn-icon" type="button" aria-label="Close instructions" title="Back (Esc)">×</button>
+            <button id="btn-close-instructions" class="btn btn-icon" type="button" aria-label="Close instructions"
+              title="Back (Esc)">×</button>
           </div>
 
           <div class="instructions-grid">
             <div class="info-card">
               <h3 class="info-title">Objective</h3>
               <p class="info-text">
-                Use your brass planimeter reticle to trace active geothermal basins and lock in accurate area measurements between geyser eruptions.
+                Use your brass planimeter reticle to trace active geothermal basins and lock in accurate area
+                measurements between geyser eruptions.
               </p>
             </div>
             <div class="info-card">
               <h3 class="info-title">Pressure Cycles</h3>
               <p class="info-text">
-                Watch each vent glow bright amber before eruption. Time your survey pass during calm simmer windows to keep calibration stability high.
+                Watch each vent glow bright amber before eruption. Time your survey pass during calm simmer windows to
+                keep calibration stability high.
               </p>
             </div>
             <div class="info-card">
@@ -211,7 +226,8 @@
                 <li><kbd>E</kbd> / <kbd>F</kbd> <span>High-speed dash (uses DRIVE battery)</span></li>
                 <li><kbd>Space</kbd> / <kbd>T</kbd> <span>Start/stop rig boundary trace</span></li>
                 <li><kbd>Click &amp; Drag</kbd> <span>Draw boundary path on grid</span></li>
-                <li><kbd>Z</kbd> / <kbd>Backspace</kbd> <span>Undo step</span> · <kbd>C</kbd> <span>Cancel trace</span></li>
+                <li><kbd>Z</kbd> / <kbd>Backspace</kbd> <span>Undo step</span> · <kbd>C</kbd> <span>Cancel trace</span>
+                </li>
                 <li><kbd>X</kbd> <span>Clear territories</span> · <kbd>V</kbd> <span>Toggle grid</span></li>
                 <li><kbd>P</kbd> / <kbd>Esc</kbd> <span>Pause</span> · <kbd>F3</kbd> <span>Diagnostics</span></li>
               </ul>
@@ -234,14 +250,16 @@
       </section>
 
       <!-- Level Selection Modal -->
-      <section id="overlay-levels" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="levels-heading">
+      <section id="overlay-levels" class="overlay overlay-modal hidden" role="dialog" aria-modal="true"
+        aria-labelledby="levels-heading">
         <div class="panel panel-levels">
           <div class="panel-header">
             <div>
               <p class="eyebrow">THERMAL ATLAS</p>
               <h2 id="levels-heading" class="panel-heading">Level Selection</h2>
             </div>
-            <button id="btn-close-levels" class="btn btn-icon" type="button" aria-label="Close level selection" title="Back (Esc)">×</button>
+            <button id="btn-close-levels" class="btn btn-icon" type="button" aria-label="Close level selection"
+              title="Back (Esc)">×</button>
           </div>
 
           <div id="levels-grid" class="levels-grid" role="listbox" aria-label="Geothermal basins">
@@ -263,7 +281,8 @@
       </section>
 
       <!-- Pause Screen -->
-      <section id="overlay-paused" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+      <section id="overlay-paused" class="overlay overlay-modal hidden" role="dialog" aria-modal="true"
+        aria-labelledby="pause-heading">
         <div class="panel">
           <p class="eyebrow">SIMULATION HALTED</p>
           <h2 id="pause-heading" class="panel-heading">Paused</h2>
@@ -277,7 +296,8 @@
       </section>
 
       <!-- Level Completed Screen -->
-      <section id="overlay-complete" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="complete-heading">
+      <section id="overlay-complete" class="overlay overlay-modal hidden" role="dialog" aria-modal="true"
+        aria-labelledby="complete-heading">
         <div class="panel">
           <p class="eyebrow">SURVEY VERIFIED</p>
           <h2 id="complete-heading" class="panel-heading">Level Completed</h2>
@@ -308,7 +328,8 @@
       </section>
 
       <!-- Game Over Screen -->
-      <section id="overlay-gameover" class="overlay overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-heading">
+      <section id="overlay-gameover" class="overlay overlay-modal hidden" role="dialog" aria-modal="true"
+        aria-labelledby="gameover-heading">
         <div class="panel">
           <p class="eyebrow">RUN COMPLETE</p>
           <h2 id="gameover-heading" class="panel-heading">Survey Ended</h2>
@@ -346,4 +367,5 @@
   <script src="js/game.js" defer></script>
   <script src="js/main.js" defer></script>
 </body>
+
 </html>

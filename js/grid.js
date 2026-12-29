@@ -569,6 +569,29 @@
       return cell;
     }
 
+    setCellsClaimed(cells, claimed = true) {
+      if (!Array.isArray(cells)) return 0;
+      let changed = 0;
+      for (const cell of cells) {
+        if (!cell || !cell.walkable) continue;
+        if (cell.playerClaimed !== claimed) {
+          cell.playerClaimed = claimed;
+          changed += 1;
+        }
+      }
+      this._recountTerritories();
+      return changed;
+    }
+
+    clearAllClaims() {
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          this.cells[row][col].playerClaimed = false;
+        }
+      }
+      this._recountTerritories();
+    }
+
     getPlayerAreaSqM() {
       const t = this.territories.get("player");
       return t ? t.cellCount * this.metersPerCell * this.metersPerCell : 0;
@@ -989,7 +1012,9 @@
     _drawAreaCounterPill(ctx) {
       const area = this.getPlayerAreaSqM();
       const markerLabel = this.cellLabel(this.marker.col, this.marker.row);
-      const text = `CELL ${markerLabel}  ·  CLAIMED ${area} m²  ·  WASD Drive  ·  Shift Trace  ·  Space Claim`;
+      const targetText = this.targetAreaLabel ? ` / ${this.targetAreaLabel}` : "";
+      const modeText = this.tracingActive ? "TRACING ON" : "Space Trace";
+      const text = `CELL ${markerLabel}  ·  TRACED ${area} m²${targetText}  ·  ${modeText}  ·  Drag Draw  ·  C Cancel`;
 
       ctx.save();
       ctx.font = '600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
@@ -997,15 +1022,17 @@
       const x = this.left + (this.width - w) * 0.5;
       const y = this.bottom + 36;
 
-      ctx.fillStyle = "rgba(10, 18, 25, 0.72)";
-      ctx.strokeStyle = "rgba(141, 180, 196, 0.24)";
-      ctx.lineWidth = 1;
+      ctx.fillStyle = "rgba(10, 18, 25, 0.78)";
+      ctx.strokeStyle = this.tracingActive
+        ? "rgba(240, 190, 122, 0.65)"
+        : "rgba(141, 180, 196, 0.24)";
+      ctx.lineWidth = this.tracingActive ? 1.4 : 1;
       ctx.beginPath();
       ctx.roundRect(x, y, w, 24, 999);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "rgba(222, 236, 242, 0.88)";
+      ctx.fillStyle = this.tracingActive ? "#f0be7a" : "rgba(222, 236, 242, 0.88)";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(text, x + w * 0.5, y + 12.5);

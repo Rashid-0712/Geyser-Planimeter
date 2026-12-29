@@ -42,6 +42,8 @@
       );
       this.sound = new GP.UISound();
       this.keysHeld = new Set();
+      this.isMouseDragging = false;
+      this.dragMoved = false;
 
       this.environment.player.onBump = (kind, intensity) => {
         if (kind === "vent") {
@@ -50,6 +52,20 @@
         } else {
           this.sound.playHover();
         }
+      };
+
+      this.environment.tracker.onStep = () => {
+        this.sound.playStep();
+      };
+      this.environment.tracker.onInvalid = () => {
+        this.sound.playInvalid();
+        this.environment.shakeMag = Math.max(this.environment.shakeMag, 2.4);
+      };
+      this.environment.tracker.onLoopComplete = () => {
+        this.sound.playCapture();
+      };
+      this.environment.tracker.onCancel = () => {
+        this.sound.playBack();
       };
 
       // Timing and diagnostics
@@ -341,11 +357,26 @@
       window.addEventListener("pointerdown", unlockOnce, { once: true });
       window.addEventListener("keydown", unlockOnce, { once: true });
 
-      // Pointer parallax and ripple waves on menu scene, grid hover in play
+      // Pointer parallax and ripple waves on menu scene, grid hover & drag-trace in play
       this.dom.container.addEventListener("pointermove", (event) => {
         const world = this.canvasManager.screenToWorld(event.clientX, event.clientY);
         this.menuScene.setPointerWorld(world.x, world.y);
         const changed = this.environment.setPointerWorld(world.x, world.y);
+
+        if (this.stateManager.is(S.PLAYING) && this.isMouseDragging && changed) {
+          const cell = this.environment.grid.worldToCell(world.x, world.y);
+          if (cell) {
+            this.dragMoved = true;
+            if (!this.environment.tracker.isTracing) {
+              const startCell = this._dragStartCell || cell;
+              this.environment.tracker.startTraceAtCell(startCell, "mouse", this.environment.vents);
+            }
+            if (this.environment.tracker.isTracing) {
+              this.environment.tracker.traceToCell(cell, this.environment.vents);
+            }
+          }
+        }
+
         if (changed && this.debugVisible && this.stateManager.is(S.PLAYING)) {
           this._updateDebugPanel();
         }
@@ -359,6 +390,38 @@
         }
         if (this.stateManager.is(S.PLAYING) && event.target === this.dom.canvas) {
           this.sound.unlock();
+          if (event.button === 2) {
+            this.environment.tracker.stopTrace(false);
+            return;
+          }
+          const cell = this.environment.grid.worldToCell(world.x, world.y);
+          if (!cell) return;
+          this.isMouseDragging = true;
+          this.dragMoved = false;
+          this._dragStartCell = cell;
+
+          // If mouse trace is already open, clicking directly extends it
+          if (this.environment.tracker.isTracing && this.environment.tracker.traceSource === "mouse") {
+            this.environment.tracker.traceToCell(cell, this.environment.vents);
+            this.dragMoved = true;
+          }
+        }
+      });
+
+      this.dom.container.addEventListener("contextmenu", (event) => {
+        if (this.stateManager.is(S.PLAYING)) {
+          event.preventDefault();
+        }
+      });
+
+      window.addEventListener("pointerup", (event) => {
+        if (!this.isMouseDragging) return;
+        const wasDrag = this.dragMoved;
+        this.isMouseDragging = false;
+        this.dragMoved = false;
+
+        if (!wasDrag && this.stateManager.is(S.PLAYING) && !this.environment.tracker.isTracing) {
+          const world = this.canvasManager.screenToWorld(event.clientX, event.clientY);
           const res = this.environment.grid.handleClickWorld(world.x, world.y, event.shiftKey);
           if (res.action === "move" && Array.isArray(res.path) && res.path.length > 1) {
             this.environment.player.setAutopilotPath(
@@ -372,9 +435,9 @@
           } else if (res.action === "select") {
             this.sound.playHover();
           }
-          if (this.debugVisible) {
-            this._updateDebugPanel();
-          }
+        }
+        if (this.debugVisible) {
+          this._updateDebugPanel();
         }
       });
 
@@ -525,7 +588,10 @@
         }
 
         if (this.stateManager.is(S.PLAYING)) {
-          if (key === "p" || key === "escape") {
+          if (key === "escape" && this.environment.tracker.isTracing) {
+            event.preventDefault();
+            this.environment.tracker.stopTrace(false);
+          } else if (key === "p" || key === "escape") {
             event.preventDefault();
             this.sound.playClick();
             this.pauseGame();
@@ -537,12 +603,27 @@
             event.preventDefault();
             this.environment.grid.toggleOverlay();
             this.sound.playHover();
-          } else if (key === " ") {
+          } else if (key === " " || key === "t") {
             event.preventDefault();
-            const toggled = this.environment.grid.toggleClaimAtMarker();
-            if (toggled) {
-              this.sound.playClick();
+            if (this.environment.tracker.isTracing) {
+              this.environment.tracker.stopTrace(false);
+            } else {
+              const cell = this.environment.grid.getCell(
+                this.environment.grid.marker.col,
+                this.environment.grid.marker.row
+              );
+              this.environment.tracker.startTraceAtCell(cell, "rig", this.environment.vents);
             }
+          } else if (key === "z" || key === "backspace") {
+            event.preventDefault();
+            this.environment.tracker.undoLastStep();
+          } else if (key === "c") {
+            event.preventDefault();
+            this.environment.tracker.stopTrace(false);
+          } else if (key === "x") {
+            event.preventDefault();
+            this.environment.tracker.clearCompletedTerritories();
+            this.sound.playBack();
           }
           return;
         }
@@ -699,8 +780,9 @@
       this.dom.dbgLevel.textContent = this.selectedLevel ? this.selectedLevel.id : "—";
       const gridStatus = this.environment.grid.getStatusSummary();
       const wheelM = this.environment.player.wheelDistanceMeters.toFixed(1);
+      const trace = this.environment.tracker.getSummary();
       this.dom.dbgCell.textContent = this.stateManager.is(this.STATES.PLAYING)
-        ? `${gridStatus.hoveredId} / ${gridStatus.markerId} · ${wheelM}m`
+        ? `${gridStatus.hoveredId}/${gridStatus.markerId} · ${wheelM}m · P:${trace.pathLength} L:${trace.loopCount}`
         : "—";
       this.dom.dbgFps.textContent = String(this.currentFps);
       this.dom.dbgDt.textContent = `${(this.lastDt * 1000).toFixed(1)} ms`;
@@ -731,6 +813,8 @@
     pauseGame() {
       if (this.stateManager.is(this.STATES.PLAYING)) {
         this.keysHeld.clear();
+        this.isMouseDragging = false;
+        this.dragMoved = false;
         this.stateManager.transition(this.STATES.PAUSED);
       }
     }

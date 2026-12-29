@@ -130,6 +130,21 @@
       this._tone(165, 130, 0.09, 0.05, "sawtooth");
       this._tone(135, 110, 0.11, 0.04, "sawtooth", 0.075);
     }
+
+    playStep() {
+      this._tone(420, 500, 0.045, 0.03, "triangle");
+    }
+
+    playInvalid() {
+      this._tone(190, 120, 0.11, 0.055, "sawtooth");
+    }
+
+    playCapture() {
+      this._steamBurst(0.22, 0.035, 1300);
+      this._tone(392, 392, 0.14, 0.048, "triangle", 0);
+      this._tone(494, 494, 0.16, 0.048, "triangle", 0.06);
+      this._tone(587, 659, 0.28, 0.055, "sine", 0.12);
+    }
   }
 
   GP.UISound = UISound;

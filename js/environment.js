@@ -71,6 +71,9 @@
       // Player-controlled articulated brass Planimeter Rig & boundary wheel
       this.player = new GP.PlanimeterRig(GP.CONFIG.PLAYER, fieldConfig);
 
+      // Core boundary tracking & closed-loop territory capture engine
+      this.tracker = new GP.BoundaryTracker(this.grid, fieldConfig);
+
       // Offscreen static cache for smooth 60 fps rendering
       this.staticCanvas = document.createElement("canvas");
       this.staticCanvas.width = this.width;
@@ -92,6 +95,9 @@
       this._generateLandscape(rng, level);
       this._generateVents(rng, level);
       this.grid.resetForLevel(level, this.vents, this.pools);
+      this.grid.targetAreaLabel = level.targetArea || "";
+      this.grid.tracingActive = false;
+      this.tracker.reset();
       const startCell = this.grid.getCell(this.grid.marker.col, this.grid.marker.row);
       this.player.reset(
         startCell ? startCell.cx : this.field.LEFT + 66,
@@ -668,7 +674,13 @@
       this.grid.update(dt);
       if (this.level) {
         this.player.update(dt, input, this.vents, this.pools, this.field);
-        this.grid.syncMarkerToWorld(this.player.x, this.player.y);
+        const cellChanged = this.grid.syncMarkerToWorld(this.player.x, this.player.y);
+        if (this.tracker.isTracing && this.tracker.traceSource === "rig" && cellChanged) {
+          const cell = this.grid.getCell(this.grid.marker.col, this.grid.marker.row);
+          this.tracker.traceToCell(cell, this.vents);
+        }
+        this.grid.tracingActive = this.tracker.isTracing;
+        this.tracker.update(dt);
       }
       let peakActiveIntensity = 0;
 
@@ -866,6 +878,9 @@
       // Layer 3: Coordinate-based grid cells, territory boundaries, highlights & marker
       this.grid.renderBaseLayer(ctx, this.time);
 
+      // Layer 3.5: Active boundary trace path, closure beacon & completed loop hatching
+      this.tracker.renderBaseLayer(ctx);
+
       // Layer 4: Expanding ground mist/pressure rings
       this._drawRings(ctx);
 
@@ -890,6 +905,7 @@
 
       // Layer 11: Crisp grid cell tooltip & area summary pill above steam
       this.grid.renderOverlayLayer(ctx);
+      this.tracker.renderOverlayLayer(ctx);
 
       // Layer 12: Basin info strip bottom-center
       this._drawFooterLabel(ctx);
@@ -1027,7 +1043,15 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Hover highlight ring
+        // Hover highlight ring (or captured golden ring when enclosed inside a traced loop)
+        const isCaptured = this.tracker.capturedVentIds.has(vent.id);
+        if (isCaptured) {
+          ctx.beginPath();
+          ctx.arc(0, 0, vent.radius * 1.95, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(108, 214, 206, 0.72)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
         if (isHovered) {
           ctx.beginPath();
           ctx.setLineDash([5, 5]);
